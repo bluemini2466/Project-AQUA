@@ -1,3 +1,4 @@
+import demoPortraitUrl from '../../characters/aqua-demo/assets/portrait.svg';
 import type { BootstrapPayload, CharacterTheme } from '../types/character';
 
 const FALLBACK_BOOTSTRAP: BootstrapPayload = {
@@ -6,7 +7,7 @@ const FALLBACK_BOOTSTRAP: BootstrapPayload = {
   allowSkip: true,
   autoEnterMainAfterSplash: false,
   hasPrivateConfig: false,
-  welcomeMessage: 'System initialized. Ready.',
+  welcomeMessage: '又见面了。',
   activeCharacterQualifiedId: 'public:aqua-demo',
   activeCharacterZone: 'public',
   activeCharacter: {
@@ -57,9 +58,9 @@ const FALLBACK_BOOTSTRAP: BootstrapPayload = {
     },
     extensions: {},
   },
-  portraitUrl: null,
+  portraitUrl: demoPortraitUrl,
   introVideoUrl: null,
-  portraitAvailable: false,
+  portraitAvailable: true,
   characters: [
     {
       id: 'aqua-demo',

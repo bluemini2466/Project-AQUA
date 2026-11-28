@@ -1,153 +1,346 @@
-import type { BootstrapPayload } from '../types/character';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import type { BootstrapPayload, CharacterZone } from '../types/character';
+import { PortraitFrame } from './PortraitFrame';
+import { Atmosphere, Film, Glint, Horizon, Ripples } from './StageEffects';
 
 interface MainLauncherProps {
   bootstrap: BootstrapPayload;
+  /** 片头开始淡出后为 true：工作台逐层对焦浮现 */
+  revealed: boolean;
   onReplaySplash: () => void;
   onSelectCharacter: (characterId: string) => void;
+  /** 导入角色包成功后，主进程返回的新 bootstrap */
+  onBootstrapChange: (next: BootstrapPayload) => void;
 }
+
+interface ToastAction {
+  label: string;
+  muted?: boolean;
+  onClick: () => void;
+}
+
+interface ToastState {
+  message: string;
+  actions?: ToastAction[];
+}
+
+interface Tap {
+  id: number;
+  x: number;
+  y: number;
+}
+
+const SLOT_KEY = '__aqua-slot__';
+
+const ZONE_LABEL: Record<CharacterZone, string> = {
+  public: '公开',
+  private: '私有',
+  local: '本地',
+};
+
+function greetingByTime(): string {
+  const h = new Date().getHours();
+  if (h < 5) return '夜深了';
+  if (h < 11) return '早上好';
+  if (h < 14) return '中午好';
+  if (h < 18) return '下午好';
+  return '晚上好';
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+const reveal = (delay: number): CSSProperties => ({ '--d': `${delay}ms` }) as CSSProperties;
 
 export function MainLauncher({
   bootstrap,
+  revealed,
   onReplaySplash,
   onSelectCharacter,
+  onBootstrapChange,
 }: MainLauncherProps) {
-  const { activeCharacter, portraitUrl, welcomeMessage, characters, hasPrivateConfig } = bootstrap;
+  const { activeCharacter, activeCharacterQualifiedId, portraitUrl, welcomeMessage, characters } = bootstrap;
+
+  const [slotSelected, setSlotSelected] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [taps, setTaps] = useState<Tap[]>([]);
+
+  const toastTimer = useRef<number | undefined>(undefined);
+  const lastToast = useRef<ToastState>({ message: ' ' });
+  const tapId = useRef(0);
+  if (toast) lastToast.current = toast;
+
+  const activeKey = activeCharacterQualifiedId ?? activeCharacter.id;
+  const selectedKey = slotSelected ? SLOT_KEY : activeKey;
+  const rosterKeys = [...characters.map((c) => c.qualifiedId ?? c.id), SLOT_KEY];
+  const selectedIndex = Math.max(0, rosterKeys.indexOf(selectedKey));
+
+  /* ---------- 提示条 ---------- */
+  const hideToast = useCallback(() => {
+    window.clearTimeout(toastTimer.current);
+    setToast(null);
+  }, []);
+
+  const showToast = useCallback((message: string, actions?: ToastAction[]) => {
+    window.clearTimeout(toastTimer.current);
+    setToast({ message, actions });
+    toastTimer.current = window.setTimeout(() => setToast(null), actions ? 12000 : 2800);
+  }, []);
+
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  /* ---------- 选择角色 ---------- */
+  const selectKey = useCallback(
+    (key: string) => {
+      if (key === SLOT_KEY) {
+        setSlotSelected(true);
+        return;
+      }
+      setSlotSelected(false);
+      if (key !== activeKey) onSelectCharacter(key);
+    },
+    [activeKey, onSelectCharacter],
+  );
+
+  // ↑ / ↓ 在角色列表中切换
+  useEffect(() => {
+    if (!revealed) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      selectKey(rosterKeys[(selectedIndex + step + rosterKeys.length) % rosterKeys.length]);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [revealed, rosterKeys, selectedIndex, selectKey]);
+
+  /* ---------- 导入角色包（主进程弹出文件选择框，沿用现有 IPC） ---------- */
+  const runImport = useCallback(
+    async (confirmOverwriteToken?: string) => {
+      const api = window.aquaAPI;
+      if (!api) {
+        showToast('导入角色包仅在桌面应用中可用');
+        return;
+      }
+      if (importing) return;
+      setImporting(true);
+      try {
+        const res = await api.importCharacterZip(confirmOverwriteToken ? { confirmOverwriteToken } : undefined);
+        if (res.ok) {
+          if (res.bootstrap) onBootstrapChange(res.bootstrap);
+          const name = res.character?.displayName ?? res.charId ?? '新角色';
+          showToast(`已导入「${name}」，可以在左下角的列表里切换`);
+          return;
+        }
+        if (res.code === 'CANCELLED') return;
+        if (res.code === 'CONFLICT_LOCAL_EXISTS' && res.confirmOverwriteToken) {
+          const token = res.confirmOverwriteToken;
+          const name = res.existingCharacter?.displayName ?? res.charId ?? '同名角色';
+          showToast(`本地已经有「${name}」了，要覆盖吗？`, [
+            { label: '覆盖导入', onClick: () => void runImport(token) },
+            { label: '取消', muted: true, onClick: hideToast },
+          ]);
+          return;
+        }
+        showToast(`没能导入：${res.message}`);
+      } catch {
+        showToast('导入失败，请稍后再试');
+      } finally {
+        setImporting(false);
+      }
+    },
+    [hideToast, importing, onBootstrapChange, showToast],
+  );
+
+  /* ---------- 点击空白处：荡开一圈水波 ---------- */
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (!revealed) return;
+    if ((event.target as HTMLElement).closest('button, a, input, nav, .toast')) return;
+    const id = ++tapId.current;
+    setTaps((list) => [...list.slice(-4), { id, x: event.clientX, y: event.clientY }]);
+    window.setTimeout(() => setTaps((list) => list.filter((t) => t.id !== id)), 1800);
+  };
+
+  const stageKey = slotSelected ? SLOT_KEY : activeKey;
+  const stageName = slotSelected ? '新角色' : activeCharacter.name;
+  const stageStatus = slotSelected ? '这里还空着。导入一个角色包，给它一张面孔。' : welcomeMessage;
 
   return (
-    <div className="main-launcher" data-aqua-view="main">
-      <div className="backdrop-ambient" aria-hidden="true" />
+    <div
+      className={`launcher${revealed ? ' is-revealed' : ''}`}
+      data-aqua-view="main"
+      onPointerDown={onPointerDown}
+    >
+      {/* —— 氛围 —— */}
+      <div className="launcher__atmo">
+        <Atmosphere />
+      </div>
+      <Glint />
+      <Film />
 
-      <header className="launcher-header">
-        <div className="launcher-brand">
-          <span className="brand-dot" />
-          <span className="launcher-title">{bootstrap.appName}</span>
-          <span className="launcher-version">v{bootstrap.version}</span>
+      {/* —— 顶栏 —— */}
+      <header className="launcher__header reveal" style={reveal(0)}>
+        <div className="brand">
+          <span className="brand__mark">AQUA</span>
+          <span className="brand__greet">{greetingByTime()}</span>
         </div>
-
-        <div className="launcher-header-right">
-          <div className="ready-pill">
-            <span className="ready-dot" />
-            <span>
-              {activeCharacter.badge} · {activeCharacter.statusText}
-            </span>
-          </div>
-          <button
-            type="button"
-            className="secondary-btn"
-            data-testid="replay-splash-btn"
-            onClick={onReplaySplash}
-          >
-            重播启动界面
+        <div className="launcher__actions">
+          <button type="button" className="text-action" disabled={importing} onClick={() => void runImport()}>
+            {importing ? '正在导入…' : '导入角色包'}
+          </button>
+          <button type="button" className="text-action" data-testid="replay-splash-btn" onClick={onReplaySplash}>
+            重播片头
           </button>
         </div>
       </header>
 
-      <main className="launcher-workspace">
-        <section className="launcher-showcase-card">
-          <div className="showcase-portrait-area">
-            {portraitUrl ? (
-              <img
-                src={portraitUrl}
-                alt={activeCharacter.displayName}
-                className="portrait-img"
-              />
-            ) : (
-              <div className="portrait-placeholder compact">
-                <div className="placeholder-crest">
-                  <span className="placeholder-badge">{activeCharacter.badge}</span>
-                </div>
-                <p className="placeholder-title">{activeCharacter.displayName}</p>
-                <p className="placeholder-desc">立绘资源位（第四阶段接入）</p>
-              </div>
-            )}
+      {/* —— 舞台 —— */}
+      <main className="launcher__stage">
+        <div className="launcher__center reveal" style={reveal(80)}>
+          <div className="parallax-figure">
+            <PortraitFrame
+              src={slotSelected ? null : portraitUrl}
+              alt={slotSelected ? '' : activeCharacter.displayName}
+              layerKey={stageKey}
+              float
+            >
+              <Horizon />
+              <Ripples />
+              {revealed && <Ripples loop={false} burstKey={stageKey} />}
+            </PortraitFrame>
           </div>
 
-          <div className="showcase-caption">
-            <div className="status-row">
-              <span className="ai-badge">{activeCharacter.badge}</span>
-              <span className="character-role-inline">{activeCharacter.roleTitle}</span>
-            </div>
-            <h2>{activeCharacter.displayName}</h2>
-            <p className="showcase-greeting">「{welcomeMessage}」</p>
-          </div>
-        </section>
-
-        <section className="launcher-controls">
-          <div className="panel-card">
-            <div className="panel-header">
-              <h3>桌面工作台</h3>
-              <span className="panel-tag">Phase 5 · Startup Ready</span>
-            </div>
-            <div className="module-grid">
-              <div className="module-item active-module">
-                <span className="module-label">8 秒四阶段启动动画</span>
-                <span className="module-desc">初醒粒子汇聚、淡紫唤醒光效、立绘光环与欢迎序列已就绪</span>
-              </div>
-              <div className="module-item active-module">
-                <span className="module-label">角色资产管理</span>
-                <span className="module-desc">配置驱动的角色立绘与多角色清单已按公私分区隔离载入</span>
-              </div>
-              <div className="module-item">
-                <span className="module-label">AI 对话扩展位</span>
-                <span className="module-desc">预留通用桌面对话与多角色能力接入接口</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="panel-card">
-            <div className="panel-header">
-              <h3>AI 角色注册表</h3>
-              <span className="panel-tag">配置驱动扩展</span>
-            </div>
-            <div className="character-list">
-              {characters.map((char) => {
-                const charKey = char.qualifiedId ?? char.id;
-                const activeKey = bootstrap.activeCharacterQualifiedId ?? activeCharacter.id;
-                const isActive = charKey === activeKey;
-                const zoneLabel = (char.zone ?? char.edition ?? 'public').toUpperCase();
-                return (
-                  <button
-                    key={charKey}
-                    type="button"
-                    className={`character-slot ${isActive ? 'is-active' : ''}`}
-                    onClick={() => onSelectCharacter(charKey)}
-                  >
-                    <div className="slot-main">
-                      <span className="ai-badge small">{char.badge}</span>
-                      <div className="slot-text">
-                        <strong>{char.displayName}</strong>
-                        <span>
-                          [{zoneLabel}] {char.roleTitle}
-                        </span>
-                      </div>
-                    </div>
-                    <span className="slot-state">{isActive ? '当前激活' : '切换'}</span>
+          <div className="launcher__caption parallax-caption">
+            <div key={stageKey} className="launcher__caption-inner">
+              <h1 className={`stage-title${slotSelected ? ' is-muted' : ''}`} aria-label={stageName}>
+                {[...stageName].map((ch, i) => (
+                  <span key={i} aria-hidden="true" className="letter" style={{ animationDelay: `${60 + i * 55}ms` }}>
+                    {ch}
+                  </span>
+                ))}
+              </h1>
+              <span className="hairline" aria-hidden="true" />
+              <p className="stage-status soft-in" style={{ animationDelay: '280ms' }}>
+                {stageStatus}
+              </p>
+              <div className="launcher__cta soft-in" style={{ animationDelay: '400ms' }}>
+                {slotSelected ? (
+                  <button type="button" className="btn-ghost" disabled={importing} onClick={() => void runImport()}>
+                    导入角色包
                   </button>
-                );
-              })}
-
-              <div className="character-slot slot-future" aria-disabled="true">
-                <div className="slot-main">
-                  <span className="ai-badge small muted">+</span>
-                  <div className="slot-text">
-                    <strong>扩展新 AI 角色位</strong>
-                    <span>新增 characters/&lt;id&gt;/character.json 即可接入</span>
-                  </div>
-                </div>
-                <span className="slot-state">预留接口</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => showToast(`对话功能即将开放，${activeCharacter.name} 会在这里等你`)}
+                  >
+                    开始对话
+                    <span className="btn-primary__arrow" aria-hidden="true">
+                      →
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
-        </section>
+        </div>
       </main>
 
-      <footer className="launcher-footer">
-        <span>配置源：{hasPrivateConfig ? 'Local Private Config' : 'Public Default'}</span>
-        <span>·</span>
-        <span>当前角色：{bootstrap.activeCharacterQualifiedId ?? activeCharacter.id}</span>
-        <span>·</span>
-        <span>逻辑画布：1920 × 1080 (16:9)</span>
-      </footer>
+      {/* —— 角色列表（片尾字幕式） —— */}
+      <nav className="roster reveal" style={reveal(220)} aria-label="角色">
+        <div className="roster__head">
+          <span>角色</span>
+          <span>
+            {pad(selectedIndex + 1)} / {pad(rosterKeys.length)}
+          </span>
+        </div>
+        <ul className="roster__list">
+          {characters.map((char) => {
+            const key = char.qualifiedId ?? char.id;
+            const zone = ZONE_LABEL[char.zone ?? char.edition ?? 'public'];
+            return (
+              <li key={key}>
+                <RosterItem
+                  label={char.displayName}
+                  note={`${zone} · ${char.roleTitle}`}
+                  active={key === selectedKey}
+                  onSelect={() => selectKey(key)}
+                />
+              </li>
+            );
+          })}
+          <li>
+            <RosterItem
+              label="扩展新角色位"
+              note="导入 .zip 角色包后出现在这里"
+              active={slotSelected}
+              onSelect={() => selectKey(SLOT_KEY)}
+            />
+          </li>
+        </ul>
+      </nav>
+
+      {/* —— 右下署名 —— */}
+      <div className="credits reveal" style={reveal(300)}>
+        <div>Give every AI a face.</div>
+        <div>Give every encounter a little warmth.</div>
+      </div>
+
+      {/* —— 点击水波 —— */}
+      {taps.map((t) => (
+        <span key={t.id} className="tap" style={{ left: t.x, top: t.y }} aria-hidden="true">
+          <span className="tap__ring tap__ring--lg" />
+          <span className="tap__ring tap__ring--sm" />
+        </span>
+      ))}
+
+      {/* —— 提示条 —— */}
+      <div className="toast-dock" role="status" aria-live="polite">
+        <div className={`toast${toast ? ' is-visible' : ''}`}>
+          <span>{lastToast.current.message}</span>
+          {lastToast.current.actions?.map((action) => (
+            <button
+              key={action.label}
+              type="button"
+              className={`toast__action${action.muted ? ' is-muted' : ''}`}
+              tabIndex={toast ? 0 : -1}
+              onClick={() => {
+                hideToast();
+                action.onClick();
+              }}
+            >
+              {action.label}
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
+  );
+}
+
+function RosterItem({
+  label,
+  note,
+  active,
+  onSelect,
+}: {
+  label: string;
+  note: string;
+  active: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button type="button" className={`roster__item${active ? ' is-active' : ''}`} aria-pressed={active} onClick={onSelect}>
+      <span className="roster__line" aria-hidden="true" />
+      <span className="roster__text">
+        <span className="roster__label">{label}</span>
+        <span className="roster__note">
+          <span>
+            <span>{note}</span>
+          </span>
+        </span>
+      </span>
+    </button>
   );
 }

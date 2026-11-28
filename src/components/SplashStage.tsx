@@ -1,222 +1,125 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import gsap from 'gsap';
-import { AwakeningGlow } from './AwakeningGlow';
-import { CharacterRig } from './CharacterRig';
-import { ParticleField, type ParticleAnimState } from './ParticleField';
-import { buildStartupTimeline, type StartupStageNumber } from '../engine/timelineFactory';
-import type { BootstrapPayload, CharacterAnchors } from '../types/character';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import type { BootstrapPayload } from '../types/character';
+import { PortraitFrame } from './PortraitFrame';
+import { Atmosphere, Film, Horizon, Ripples } from './StageEffects';
 
 interface SplashStageProps {
   bootstrap: BootstrapPayload;
-  onEnterMain: () => void;
-  onSkip: () => void;
+  /** 重播时先用 0.38s 柔和铺白，再开始片头；首次启动直接是白屏 */
+  fadeIn: boolean;
+  /** 开始交叉淡出的瞬间：主工作台随之对焦浮现 */
+  onReveal: () => void;
+  /** 淡出完成，可卸载启动页 */
+  onFinish: () => void;
 }
 
-const DEFAULT_ANCHORS: CharacterAnchors = {
-  leftEye: { x: 0.436, y: 0.158 },
-  rightEye: { x: 0.538, y: 0.141 },
-  wingHalo: { x: 0.485, y: 0.425 },
-};
+/** 片头节奏（ms）：0.8s 对焦入场 → 1s 停留 → 0.7s 失焦交叉淡出 */
+const INTRO_IN = 800;
+const INTRO_HOLD = 1000;
+const INTRO_OUT = 700;
+const SKIP_OUT = 480;
 
-const STAGE_LABELS: Record<StartupStageNumber, string> = {
-  1: '初醒 · 01',
-  2: '苏醒 · 02',
-  3: '登场 · 03',
-  4: '欢迎 · 04',
-};
+const GENTLE_GREETING = '又见面了。';
 
-export function SplashStage({ bootstrap, onEnterMain, onSkip }: SplashStageProps) {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const portraitBoxRef = useRef<HTMLDivElement>(null);
-  const timelineRef = useRef<gsap.core.Timeline | null>(null);
+export function SplashStage({ bootstrap, fadeIn, onReveal, onFinish }: SplashStageProps) {
+  const { activeCharacter, activeCharacterQualifiedId, portraitUrl, welcomeMessage, allowSkip } = bootstrap;
 
-  const animStateRef = useRef<ParticleAnimState>({
-    ambientOpacity: 0,
-    gatherProgress: 0,
-    silhouetteGlow: 0,
-    eyeEnergy: 0,
-    releaseProgress: 0,
-  });
+  const [shown, setShown] = useState(false);
+  const [covered, setCovered] = useState(!fadeIn);
+  const [exiting, setExiting] = useState(false);
+  const [exitMs, setExitMs] = useState(INTRO_OUT);
 
-  const [stage, setStage] = useState<StartupStageNumber>(1);
-  const [isReady, setIsReady] = useState(false);
+  const timers = useRef<number[]>([]);
+  const exitingRef = useRef(false);
+  const callbacks = useRef({ onReveal, onFinish });
+  callbacks.current = { onReveal, onFinish };
 
-  const {
-    activeCharacter,
-    activeCharacterQualifiedId,
-    portraitUrl,
-    welcomeMessage,
-    allowSkip,
-    hasPrivateConfig,
-  } = bootstrap;
-  const anchors = activeCharacter.anchors ?? DEFAULT_ANCHORS;
+  const greeting = useMemo(() => {
+    const trimmed = welcomeMessage?.trim() ?? '';
+    return !trimmed || trimmed === 'System initialized. Ready.' ? GENTLE_GREETING : trimmed;
+  }, [welcomeMessage]);
 
-  const eyeCenter = useMemo(
-    () => ({
-      x: (anchors.leftEye.x + anchors.rightEye.x) * 0.5,
-      y: (anchors.leftEye.y + anchors.rightEye.y) * 0.5,
-    }),
-    [anchors.leftEye.x, anchors.leftEye.y, anchors.rightEye.x, anchors.rightEye.y],
-  );
+  const clearTimers = () => {
+    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current = [];
+  };
 
-  const quoteChars = useMemo(() => Array.from(`「${welcomeMessage}」`), [welcomeMessage]);
+  const beginExit = useCallback((ms: number) => {
+    if (exitingRef.current) return;
+    exitingRef.current = true;
+    clearTimers();
+    setExitMs(ms);
+    setExiting(true);
+    callbacks.current.onReveal();
+    timers.current.push(window.setTimeout(() => callbacks.current.onFinish(), ms));
+  }, []);
 
   useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
+    exitingRef.current = false;
+    timers.current.push(
+      window.setTimeout(() => {
+        setCovered(true);
+        setShown(true);
+      }, 30),
+      window.setTimeout(() => beginExit(INTRO_OUT), INTRO_IN + INTRO_HOLD),
+    );
+    return clearTimers;
+  }, [beginExit]);
 
-    setStage(1);
-    setIsReady(false);
-
-    const ctx = gsap.context(() => {
-      timelineRef.current = buildStartupTimeline(root, animStateRef.current, {
-        onStageChange: (nextStage) => setStage(nextStage),
-        onReady: () => setIsReady(true),
-      });
-    }, rootRef);
-
-    return () => {
-      timelineRef.current = null;
-      ctx.revert();
-    };
-  }, [activeCharacterQualifiedId, activeCharacter.id, portraitUrl, welcomeMessage]);
+  // 点击任意位置 / ESC（以及回车、空格）：从当前状态平滑淡出
+  const skip = useCallback(() => {
+    if (allowSkip) beginExit(SKIP_OUT);
+  }, [allowSkip, beginExit]);
 
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && allowSkip) {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        onSkip();
-      } else if (event.key === 'Enter') {
-        event.preventDefault();
-        if (isReady) {
-          onEnterMain();
-        } else if (timelineRef.current) {
-          timelineRef.current.progress(1);
-          setStage(4);
-          setIsReady(true);
-        }
+        skip();
       }
     };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [skip]);
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [allowSkip, isReady, onEnterMain, onSkip]);
-
-  const handlePrimaryEnter = () => {
-    if (!isReady && timelineRef.current) {
-      timelineRef.current.progress(1);
-      setStage(4);
-      setIsReady(true);
-      return;
-    }
-    onEnterMain();
-  };
+  const className = [
+    'splash',
+    shown ? 'is-shown' : '',
+    covered ? '' : 'is-uncovered',
+    exiting ? 'is-exiting' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <div
-      ref={rootRef}
-      className="splash-stage"
+      className={className}
+      style={{ '--exit': `${exitMs}ms` } as CSSProperties}
       data-aqua-view="splash"
-      data-aqua-stage={stage}
-      data-aqua-ready={String(isReady)}
+      onClick={skip}
+      role="presentation"
     >
-      <div className="backdrop-ambient" aria-hidden="true" />
-      <div className="backdrop-halo" aria-hidden="true" />
+      <div className="splash__atmo">
+        <Atmosphere />
+      </div>
+      <Film />
 
-      <ParticleField
-        portraitUrl={portraitUrl}
-        eyeCenter={eyeCenter}
-        portraitBoxRef={portraitBoxRef}
-        animStateRef={animStateRef}
-      />
+      <main className="splash__poster">
+        <PortraitFrame src={portraitUrl} alt={activeCharacter.displayName} layerKey={activeCharacterQualifiedId}>
+          <Horizon draw />
+          <Ripples loop={false} burstKey="intro" />
+        </PortraitFrame>
 
-      <header className="splash-topbar">
-        <div className="topbar-left">
-          <div className="brand-pill">
-            <span className="brand-dot" />
-            <span>{bootstrap.appName}</span>
-            <span className="brand-divider">·</span>
-            <span className="brand-sub">{STAGE_LABELS[stage]}</span>
-          </div>
-
-          <div className="stage-dots" aria-hidden="true">
-            {([1, 2, 3, 4] as StartupStageNumber[]).map((num) => (
-              <span
-                key={num}
-                className={`stage-dot ${stage >= num ? 'is-active' : ''}`}
-              />
-            ))}
-          </div>
-        </div>
-
-        {allowSkip && (
-          <button
-            type="button"
-            className="skip-btn"
-            data-testid="skip-splash-btn"
-            onClick={onSkip}
-          >
-            <span>跳过启动</span>
-            <kbd>ESC</kbd>
-          </button>
-        )}
-      </header>
-
-      <main className="splash-grid">
-        <section className="portrait-stage" aria-label="角色立绘展示区">
-          <div ref={portraitBoxRef} className="portrait-safe-frame">
-            <AwakeningGlow anchors={anchors} />
-            <CharacterRig
-              character={activeCharacter}
-              portraitUrl={portraitUrl}
-              anchors={anchors}
-              isIdle={stage === 4}
-            />
-          </div>
-        </section>
-
-        <section className="welcome-panel">
-          <div className="welcome-accent-line" aria-hidden="true" />
-
-          <div className="status-row">
-            <span className="ai-badge">{activeCharacter.badge}</span>
-            <span className="ready-pill">
-              <span className="ready-dot" />
-              <span>{activeCharacter.statusText}</span>
+        <h1 className="splash__name" aria-label={activeCharacter.name}>
+          {[...activeCharacter.name].map((ch, i) => (
+            <span key={i} aria-hidden="true" className="letter" style={{ animationDelay: `${160 + i * 70}ms` }}>
+              {ch}
             </span>
-          </div>
-
-          <h1 className="character-title">{activeCharacter.displayName}</h1>
-          <p className="character-role">{activeCharacter.roleTitle}</p>
-
-          <div className="welcome-card">
-            <p className="welcome-quote" aria-label={`「${welcomeMessage}」`}>
-              {quoteChars.map((ch, idx) => (
-                <span key={`${idx}-${ch}`} className="welcome-char">
-                  {ch === ' ' ? '\u00A0' : ch}
-                </span>
-              ))}
-            </p>
-            <div className="welcome-meta">
-              <span>{hasPrivateConfig ? '本地私人配置已载入' : '公开默认配置'}</span>
-              <span>·</span>
-              <span>{isReady ? '唤醒完成，等待进入' : '正在同步唤醒序列'}</span>
-            </div>
-          </div>
-
-          <div className="splash-actions">
-            <button
-              type="button"
-              className="primary-enter-btn"
-              data-testid="enter-launcher-btn"
-              onClick={handlePrimaryEnter}
-            >
-              <span>进入桌面</span>
-              <kbd>ENTER</kbd>
-            </button>
-            <span className="action-hint">按 Enter 或点击按钮进入主界面</span>
-          </div>
-        </section>
+          ))}
+        </h1>
+        <p className="splash__greeting soft-in" style={{ animationDelay: '460ms' }}>
+          {greeting}
+        </p>
       </main>
     </div>
   );

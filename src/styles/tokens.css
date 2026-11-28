@@ -1,4 +1,5 @@
 :root {
+  /* —— 角色主题（由 applyCharacterTheme 按角色写入；v0.3 浅色界面只取用 accent） —— */
   --aqua-bg-deep: #050a18;
   --aqua-bg-mid: #0d1836;
   --aqua-bg-radial: #182754;
@@ -10,5 +11,33 @@
   --aqua-border-subtle: rgba(196, 181, 253, 0.22);
   --aqua-surface: rgba(13, 24, 54, 0.56);
   --aqua-surface-elevated: rgba(20, 34, 74, 0.72);
-  --aqua-font-sans: 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
+
+  /* —— v0.3「水面」界面令牌 —— */
+  --aqua-font-sans: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', 'Hiragino Sans GB',
+    system-ui, sans-serif;
+  --paper: #fafcff;
+  --ink-strong: #1e293b; /* 标题 */
+  --ink-body: #64748b; /* 副文本 */
+  --ink-soft: #7a889c; /* 次要小字 */
+  --ink-faint: #9aa7b8; /* 署名等最弱一级 */
+  --ink-hover: #475569;
+  --water-ice: rgba(125, 211, 252, 0.16);
+  --water-cyan: rgba(165, 243, 252, 0.11);
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1); /* 长尾缓出：丝滑的主要来源 */
+  --ease-soft: cubic-bezier(0.22, 0.61, 0.36, 1); /* 透明度与模糊 */
+  --portrait-fade: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 62%,
+    rgba(0, 0, 0, 0.7) 77%,
+    rgba(0, 0, 0, 0.26) 90%,
+    transparent 100%
+  );
+}
+
+/* 注册为颜色类型后，切换角色时主题色本身可以平滑过渡，所有派生的光晕、涟漪随之渐变 */
+@property --aqua-accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #c4b5fd;
 }
