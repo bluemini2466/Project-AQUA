@@ -1,0 +1,10 @@
+{
+  "appName": "Project AQUA",
+  "version": "0.2.0",
+  "activeCharacterId": "aqua-demo",
+  "defaultWelcomeMessage": "System initialized. Ready.",
+  "splash": {
+    "allowSkip": true,
+    "autoEnterMainAfterSplash": false
+  }
+}

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="571" height="1024" viewBox="0 0 571 1024" fill="none">
+  <defs>
+    <radialGradient id="aquaCoreGlow" cx="50%" cy="38%" r="46%">
+      <stop offset="0%" stop-color="#e0e7ff" stop-opacity="0.95" />
+      <stop offset="45%" stop-color="#c4b5fd" stop-opacity="0.48" />
+      <stop offset="100%" stop-color="#6366f1" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="aquaBodyGrad" x1="285.5" y1="120" x2="285.5" y2="930" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#eef2ff" stop-opacity="0.96" />
+      <stop offset="55%" stop-color="#c4b5fd" stop-opacity="0.82" />
+      <stop offset="100%" stop-color="#818cf8" stop-opacity="0.35" />
+    </linearGradient>
+    <linearGradient id="aquaWingGradL" x1="265" y1="420" x2="55" y2="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ddd6fe" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#c4b5fd" stop-opacity="0.08" />
+    </linearGradient>
+    <linearGradient id="aquaWingGradR" x1="306" y1="420" x2="516" y2="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ddd6fe" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#c4b5fd" stop-opacity="0.08" />
+    </linearGradient>
+    <linearGradient id="aquaRobeGrad" x1="285.5" y1="380" x2="285.5" y2="920" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f5f3ff" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#a5b4fc" stop-opacity="0.28" />
+    </linearGradient>
+  </defs>
+
+  <!-- Soft outer aura -->
+  <circle cx="285.5" cy="390" r="245" fill="url(#aquaCoreGlow)" />
+
+  <!-- Celestial back halo rings -->
+  <circle cx="285.5" cy="410" r="214" stroke="#c4b5fd" stroke-opacity="0.4" stroke-width="2" stroke-dasharray="14 10" />
+  <circle cx="285.5" cy="410" r="176" stroke="#eef2ff" stroke-opacity="0.28" stroke-width="1.5" />
+
+  <!-- Ethereal aquatic fins / wing silhouette -->
+  <path d="M258 398 C185 320, 88 338, 48 456 C108 426, 178 442, 232 505 Z" fill="url(#aquaWingGradL)" stroke="#e9d5ff" stroke-opacity="0.7" stroke-width="2" />
+  <path d="M313 398 C386 320, 483 338, 523 456 C463 426, 393 442, 339 505 Z" fill="url(#aquaWingGradR)" stroke="#e9d5ff" stroke-opacity="0.7" stroke-width="2" />
+
+  <!-- Flowing cloak / silhouette skirt for clear 2D particle contour -->
+  <path d="M240 375 C210 470, 140 675, 118 890 C175 918, 228 910, 285.5 936 C343 910, 396 918, 453 890 C431 675, 361 470, 331 375 Z" fill="url(#aquaRobeGrad)" stroke="#eef2ff" stroke-opacity="0.78" stroke-width="2.2" />
+
+  <!-- Inner silhouette body & waist -->
+  <path d="M250 328 C236 376, 236 424, 246 468 L285.5 524 L325 468 C335 424, 335 376, 321 328 Z" fill="url(#aquaBodyGrad)" stroke="#f4f7ff" stroke-opacity="0.88" stroke-width="2" />
+
+  <!-- Head & silver-lavender crest -->
+  <path d="M285.5 118 L302 162 L285.5 186 L269 162 Z" fill="#eef2ff" fill-opacity="0.92" stroke="#c4b5fd" stroke-width="2" />
+  <circle cx="285.5" cy="252" r="76" fill="#0f1b3d" fill-opacity="0.92" stroke="#e9d5ff" stroke-width="2.5" />
+  <path d="M214 236 C214 176, 357 176, 357 236 C334 202, 237 202, 214 236 Z" fill="#eef2ff" fill-opacity="0.86" />
+
+  <!-- Eye anchor alignment markers (43.5%, 25.5% and 56.5%, 25.5%) -->
+  <ellipse cx="248.4" cy="261" rx="13" ry="7" fill="#c4b5fd" />
+  <circle cx="248.4" cy="261" r="4" fill="#ffffff" />
+  <ellipse cx="322.6" cy="261" rx="13" ry="7" fill="#c4b5fd" />
+  <circle cx="322.6" cy="261" r="4" fill="#ffffff" />
+
+  <!-- Core chest emblem -->
+  <path d="M285.5 398 L306 426 L285.5 454 L265 426 Z" fill="#ffffff" fill-opacity="0.9" stroke="#c4b5fd" stroke-width="2" />
+
+  <!-- Floating accent stars -->
+  <circle cx="148" cy="240" r="5" fill="#eef2ff" fill-opacity="0.8" />
+  <circle cx="426" cy="224" r="6" fill="#c4b5fd" fill-opacity="0.85" />
+  <circle cx="458" cy="264" r="3.5" fill="#eef2ff" fill-opacity="0.7" />
+</svg>

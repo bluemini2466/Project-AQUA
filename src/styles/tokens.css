@@ -1,0 +1,14 @@
+:root {
+  --aqua-bg-deep: #050a18;
+  --aqua-bg-mid: #0d1836;
+  --aqua-bg-radial: #182754;
+  --aqua-accent: #c4b5fd;
+  --aqua-accent-glow: rgba(186, 162, 255, 0.42);
+  --aqua-particle: #eef2ff;
+  --aqua-text-primary: #f4f7ff;
+  --aqua-text-secondary: #b7c2df;
+  --aqua-border-subtle: rgba(196, 181, 253, 0.22);
+  --aqua-surface: rgba(13, 24, 54, 0.56);
+  --aqua-surface-elevated: rgba(20, 34, 74, 0.72);
+  --aqua-font-sans: 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
+}

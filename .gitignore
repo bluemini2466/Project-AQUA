@@ -1,0 +1,55 @@
+# ==========================================
+# Project AQUA V0.2 .gitignore
+# ==========================================
+
+# --- Dependencies & Build Outputs ---
+/node_modules/
+/dist/
+/dist-electron/
+/release/
+*.tsbuildinfo
+
+# --- Local Python Environment ---
+/.venv/
+__pycache__/
+*.pyc
+
+# --- PRIVATE Zone (Exclusive Character Assets, Internal Reviews & Private Configs) ---
+/private/
+/assets/private/
+/docs/internal/
+config/private.local.json
+config/private.*.json
+config/privacy-keywords.local.json
+
+# --- LOCAL Zone (Runtime Data, User Settings, Tokens, Imports) ---
+/local/
+aqua-data/
+vault.enc
+*.enc
+*.corrupt.*
+commit-journal.json
+config/*.local.json
+!*.example.json
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.db
+*.sqlite
+*.sqlite3
+/logs/
+/tmp/
+*.log
+npm-debug.log*
+
+# --- Scoped QA Media (docs/ public demo media stays trackable) ---
+qa/**/*.mp4
+qa/**/*.webm
+**/qa/**/*.mp4
+**/qa/**/*.webm
+.DS_Store
+Thumbs.db

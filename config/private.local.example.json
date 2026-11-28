@@ -1,0 +1,9 @@
+{
+  "activeCharacterId": "example-character",
+  "welcomeMessage": "Your local personal greeting goes here.",
+  "characterOverrides": {
+    "example-character": {
+      "portraitPath": "<relative-path-to-your-portrait-asset>"
+    }
+  }
+}

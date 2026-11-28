@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.electron.json",
+  "include": [
+    "electron/main.ts",
+    "electron/appMain.ts",
+    "electron/atomicFile.ts",
+    "electron/characterImporter.ts",
+    "electron/characterRegistry.ts",
+    "electron/imageInspector.ts",
+    "electron/preload.ts",
+    "electron/secretsStore.ts",
+    "electron/security.ts",
+    "electron/settingsStore.ts",
+    "electron/zipReader.ts",
+    "electron/zones.ts"
+  ],
+  "exclude": [
+    "electron/devHooks.ts",
+    "electron/main.dev.ts"
+  ]
+}

@@ -1,0 +1,59 @@
+# Project AQUA V0.2 — PUBLIC Release Packaging Configuration
+# Physical allowlist only: strictly excludes PRIVATE, LOCAL, legacy assets, and devHooks.
+
+appId: com.projectaqua.launcher
+productName: Project AQUA
+copyright: Copyright © 2026 Project AQUA
+
+asar: true
+asarUnpack:
+  - "characters/aqua-demo/**"
+  - "config/launcher.public.json"
+
+npmRebuild: false
+
+directories:
+  output: release
+
+files:
+  - "dist/**"
+  - "dist-electron/**"
+  - "characters/aqua-demo/**"
+  - "config/launcher.public.json"
+  - "package.json"
+  - "!node_modules/**"
+  - "!dist-electron/devHooks.*"
+  - "!dist-electron/main.dev.*"
+  - "!**/*.map"
+  - "!**/*.d.ts"
+  - "!private/**"
+  - "!assets/**"
+  - "!local/**"
+  - "!docs/**"
+  - "!scripts/**"
+  - "!src/**"
+  - "!electron/**"
+  - "!config/*.local.json"
+  - "!config/private*.json"
+  - "!**/*.md"
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: dir
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  packElevateHelper: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Project AQUA
