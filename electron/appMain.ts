@@ -548,7 +548,7 @@ function createMainWindow(): BrowserWindow {
     height: 720,
     minWidth: 960,
     minHeight: 540,
-    backgroundColor: '#050a18',
+    backgroundColor: '#FFFFFF',
     title: 'Project AQUA',
     autoHideMenuBar: true,
     show: false,
