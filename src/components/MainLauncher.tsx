@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import type { BootstrapPayload, CharacterZone } from '../types/character';
+import type { BootstrapPayload, CharacterSummary, CharacterZone } from '../types/character';
 import { PortraitFrame } from './PortraitFrame';
 import { Atmosphere, Film, Glint, Horizon, Ripples } from './StageEffects';
 
@@ -38,6 +38,35 @@ const ZONE_LABEL: Record<CharacterZone, string> = {
   local: '本地',
 };
 
+/** 与主进程短 ID 解析一致：LOCAL > PRIVATE > PUBLIC */
+const ZONE_RANK: Record<CharacterZone, number> = {
+  local: 0,
+  private: 1,
+  public: 2,
+};
+
+const summaryKey = (c: CharacterSummary) => c.qualifiedId ?? c.id;
+
+/**
+ * 同一个角色 ID 在多个分区各有一份时（例如同一角色包分别导入了 PRIVATE 与 LOCAL），
+ * 列表只展示一项：优先当前激活的那份，其次按分区优先级。只影响展示，不改动任何分区数据。
+ */
+function dedupeCharacters(list: CharacterSummary[], activeKey: string): CharacterSummary[] {
+  const byId = new Map<string, CharacterSummary>();
+  for (const char of list) {
+    const prev = byId.get(char.id);
+    if (!prev) {
+      byId.set(char.id, char);
+      continue;
+    }
+    if (summaryKey(prev) === activeKey) continue;
+    if (summaryKey(char) === activeKey || ZONE_RANK[char.zone] < ZONE_RANK[prev.zone]) {
+      byId.set(char.id, char);
+    }
+  }
+  return Array.from(byId.values());
+}
+
 function greetingByTime(): string {
   const h = new Date().getHours();
   if (h < 5) return '夜深了';
@@ -72,7 +101,8 @@ export function MainLauncher({
 
   const activeKey = activeCharacterQualifiedId ?? activeCharacter.id;
   const selectedKey = slotSelected ? SLOT_KEY : activeKey;
-  const rosterKeys = [...characters.map((c) => c.qualifiedId ?? c.id), SLOT_KEY];
+  const roster = dedupeCharacters(characters, activeKey);
+  const rosterKeys = [...roster.map(summaryKey), SLOT_KEY];
   const selectedIndex = Math.max(0, rosterKeys.indexOf(selectedKey));
 
   /* ---------- 提示条 ---------- */
@@ -256,8 +286,8 @@ export function MainLauncher({
           </span>
         </div>
         <ul className="roster__list">
-          {characters.map((char) => {
-            const key = char.qualifiedId ?? char.id;
+          {roster.map((char) => {
+            const key = summaryKey(char);
             const zone = ZONE_LABEL[char.zone ?? char.edition ?? 'public'];
             return (
               <li key={key}>

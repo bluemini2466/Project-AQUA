@@ -28,9 +28,9 @@
   --portrait-fade: linear-gradient(
     to bottom,
     #000 0%,
-    #000 62%,
-    rgba(0, 0, 0, 0.7) 77%,
-    rgba(0, 0, 0, 0.26) 90%,
+    #000 64%,
+    rgba(0, 0, 0, 0.72) 78%,
+    rgba(0, 0, 0, 0.28) 90%,
     transparent 100%
   );
 }

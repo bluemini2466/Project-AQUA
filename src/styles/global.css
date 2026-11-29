@@ -194,15 +194,17 @@ p {
    立绘：真实图片 + 底部柔和渐隐遮罩 + 切换时的对焦式交叉溶解
    -------------------------------------------------------------------------- */
 
+/* 高度固定、宽度随人物主体宽高比自适应（由 PortraitFrame 写入 aspect-ratio） */
 .portrait {
   position: relative;
-  height: min(52vh, 460px);
+  height: min(44vh, 460px);
   aspect-ratio: 3 / 4;
 }
 
 .portrait__mask {
   position: absolute;
   inset: 0;
+  z-index: 1;
   -webkit-mask-image: var(--portrait-fade);
   mask-image: var(--portrait-fade);
 }
@@ -251,12 +253,13 @@ p {
 }
 
 /* 角色脚下的椭圆涟漪 */
+/* 水光在人物脚下：涟漪中心落在立绘底边之下，人物像浮在水面上 */
 .ripples {
   position: absolute;
   left: 50%;
-  bottom: -5%;
+  bottom: -10%;
   width: 150%;
-  height: 24%;
+  height: 22%;
   translate: -50% 0;
   pointer-events: none;
 }
@@ -304,15 +307,27 @@ p {
 }
 
 /* 画面里的水平线 */
+/* 水平线：落在人物完全渐隐处，并在中段（人物身后）留空，不再拦腰穿过身体 */
 .horizon {
   position: absolute;
   left: 50%;
-  bottom: 8.5%;
-  width: min(64vw, 840px);
+  bottom: 3%;
+  width: 240%;
+  max-width: 92vw;
   height: 1px;
   translate: -50% 0;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--aqua-accent) 32%, transparent), transparent);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--aqua-accent) 30%, transparent) 16%,
+    color-mix(in srgb, var(--aqua-accent) 12%, transparent) 30%,
+    transparent 38%,
+    transparent 62%,
+    color-mix(in srgb, var(--aqua-accent) 12%, transparent) 70%,
+    color-mix(in srgb, var(--aqua-accent) 30%, transparent) 84%,
+    transparent 100%
+  );
 }
 
 .horizon--draw {
@@ -339,10 +354,11 @@ p {
 .stage-title {
   display: flex;
   justify-content: center;
-  padding-left: 0.46em;
-  font-size: 34px;
+  padding-left: 0.42em;
+  font-size: 30px;
   font-weight: 300;
-  letter-spacing: 0.46em;
+  line-height: 1.2;
+  letter-spacing: 0.42em;
   color: var(--ink-strong);
 }
 
@@ -352,17 +368,17 @@ p {
 
 .hairline {
   display: block;
-  width: 40px;
+  width: 32px;
   height: 1px;
-  margin-top: 20px;
+  margin-top: 12px;
   background: linear-gradient(90deg, transparent, var(--aqua-accent), transparent);
   animation: aqua-draw 1200ms var(--ease-expo) 200ms both;
 }
 
 .stage-status {
   max-width: 30em;
-  margin-top: 20px;
-  font-size: 15px;
+  margin-top: 12px;
+  font-size: 14px;
   line-height: 1.7;
   letter-spacing: 0.06em;
   color: var(--ink-body);
@@ -558,7 +574,7 @@ p {
 }
 
 .splash .portrait {
-  height: min(46vh, 400px);
+  height: min(42vh, 420px);
 }
 
 .splash__name {
@@ -683,7 +699,7 @@ p {
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-top: 28px;
+  margin-top: 18px;
   text-align: center;
 }
 
@@ -694,7 +710,7 @@ p {
 }
 
 .launcher__cta {
-  margin-top: 40px;
+  margin-top: 26px;
 }
 
 /* 角色列表：电影片尾字幕式 */
@@ -836,24 +852,24 @@ p {
   }
 
   .launcher .portrait {
-    height: 42vh;
+    height: 40vh;
   }
 
   .launcher__caption {
-    margin-top: 16px;
+    margin-top: 12px;
   }
 
   .stage-title {
-    font-size: 28px;
+    font-size: 26px;
   }
 
   .hairline,
   .stage-status {
-    margin-top: 14px;
+    margin-top: 10px;
   }
 
   .launcher__cta {
-    margin-top: 24px;
+    margin-top: 20px;
   }
 
   .roster,
