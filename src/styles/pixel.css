@@ -1,0 +1,1487 @@
+/* ==========================================================================
+   Project AQUA v0.4 —「暖光像素 · Cozy Pixel」
+   奶油纸底 + 可可棕描边 + 方块阶梯圆角 + 硬投影。
+   像素单位 --pu 固定为 2px，所有边框 / 投影 / 位移都取它的整数倍；
+   字体 Fusion Pixel 12px 只用 12 / 24 / 36px（1× / 2× / 3×），保证字形方块对齐。
+   ========================================================================== */
+
+/* —— 通用像素描边：四边各一条线，四角自然缺一格，形成阶梯圆角 —— */
+.px-frame,
+.px-btn,
+.dialog,
+.dialog__name,
+.roster,
+.toast,
+.leave-bubble {
+  --frame-line: var(--px-line);
+  --frame-drop: var(--px-drop);
+  box-shadow:
+    0 calc(var(--pu) * -1) 0 0 var(--frame-line),
+    0 var(--pu) 0 0 var(--frame-line),
+    calc(var(--pu) * -1) 0 0 0 var(--frame-line),
+    var(--pu) 0 0 0 var(--frame-line),
+    0 calc(var(--pu) * 4) 0 0 var(--frame-drop);
+}
+
+body {
+  font-family: var(--aqua-font-pixel);
+  text-rendering: optimizeSpeed;
+}
+
+/* 奶油纸 + 极淡 16px 棋盘格，像木地板 / 格子桌布 */
+.stage-shell,
+.stage-backdrop__base {
+  background-color: var(--paper);
+  background-image: conic-gradient(var(--paper-tile) 25%, transparent 0 50%, var(--paper-tile) 0 75%, transparent 0);
+  background-size: 32px 32px;
+}
+
+/* 共享底层舞台背景层：置于片头层与主工作台共同之下 */
+.stage-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.stage-backdrop__base,
+.stage-backdrop__curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.stage-backdrop__curtain {
+  opacity: 1;
+  visibility: hidden;
+  will-change: clip-path;
+}
+
+/* 片头背景透明化，直接透出共享底层舞台背景 */
+.splash {
+  background: transparent;
+  background-image: none;
+}
+
+.film-grain {
+  opacity: 0.025;
+}
+
+/* 暖色暗角：四周像午后房间的阴影 */
+.film-vignette {
+  background: radial-gradient(ellipse 82% 78% at 50% 45%, transparent 58%, rgba(214, 180, 140, 0.32) 100%);
+}
+
+.glint {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--warm-sun) 9%, transparent), transparent);
+}
+
+/* --------------------------------------------------------------------------
+   像素按钮
+   -------------------------------------------------------------------------- */
+
+.px-btn {
+  --btn-bg: var(--px-fill);
+  --btn-fg: var(--ink-strong);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 14px;
+  font-family: var(--aqua-font-pixel);
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  color: var(--btn-fg);
+  background: var(--btn-bg);
+  outline: none;
+  transition:
+    transform 120ms steps(2, end),
+    background-color 200ms steps(3, end);
+}
+
+/* 上亮下暗的内斜面，像实体游戏按钮 */
+.px-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow:
+    inset 0 var(--pu) 0 0 rgba(255, 255, 255, 0.55),
+    inset 0 calc(var(--pu) * -1) 0 0 rgba(74, 52, 40, 0.14);
+}
+
+.px-btn:hover {
+  transform: translateY(calc(var(--pu) * -1));
+  --frame-drop: rgba(90, 66, 52, 0.26);
+}
+
+.px-btn:active {
+  transform: translateY(var(--pu));
+  --frame-drop: transparent;
+}
+
+.px-btn:focus-visible {
+  --frame-line: color-mix(in srgb, var(--aqua-accent) 70%, var(--px-line));
+}
+
+.px-btn:disabled {
+  cursor: progress;
+  opacity: 0.65;
+}
+
+.px-btn--small {
+  height: 28px;
+  padding: 0 12px;
+}
+
+/* 主按钮：角色主题色压深一档（和可可棕混合），白字依然清晰 */
+.px-btn--primary {
+  --btn-bg: color-mix(in srgb, var(--aqua-accent) 72%, #4a3428);
+  --btn-fg: #fffaf1;
+  height: 48px;
+  padding: 0 26px;
+  font-size: 24px;
+  letter-spacing: 0.12em;
+  text-shadow: var(--pu) var(--pu) 0 rgba(74, 52, 40, 0.35);
+}
+
+.px-btn--primary:hover {
+  --btn-bg: color-mix(in srgb, var(--aqua-accent) 80%, #4a3428);
+}
+
+.px-btn--ghost {
+  height: 44px;
+  padding: 0 22px;
+  font-size: 12px;
+}
+
+.px-btn__arrow {
+  font-size: 12px;
+  transition: transform 160ms steps(2, end);
+}
+
+.px-btn:hover .px-btn__arrow {
+  transform: translateX(var(--pu));
+  animation: px-nudge 640ms steps(2, end) infinite;
+}
+
+/* --------------------------------------------------------------------------
+   顶栏
+   -------------------------------------------------------------------------- */
+
+.launcher__header {
+  /* 顶栏绝对定位铺满窗口，左右内边距对齐到画布边缘，超宽屏时与伙伴栏 / 署名同一条竖线 */
+  padding: 40px calc(max(0px, (100% - var(--canvas-max)) / 2) + var(--gap-edge)) 0;
+  min-height: 32px;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.launcher__header::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 32px;
+  -webkit-app-region: drag;
+  pointer-events: none;
+}
+
+.launcher__actions,
+.launcher__actions button,
+.launcher__header .px-btn {
+  -webkit-app-region: no-drag;
+}
+
+.brand {
+  align-items: center;
+  gap: 18px;
+}
+
+.brand__mark {
+  font-size: 24px;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  color: var(--ink-strong);
+  text-shadow: var(--pu) var(--pu) 0 color-mix(in srgb, var(--aqua-accent) 60%, transparent);
+}
+
+.brand__greet {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--ink-body);
+}
+
+.day-icon {
+  width: 24px;
+  height: 24px;
+  color: var(--warm-sun);
+  animation: px-bob 2.4s steps(2, end) infinite;
+}
+
+.day-icon.is-night {
+  color: #c7b6ff;
+}
+
+.launcher__actions {
+  gap: 16px;
+}
+
+/* --------------------------------------------------------------------------
+   舞台：像素软垫 + 暖色光尘 + 切换过场画布
+   -------------------------------------------------------------------------- */
+
+.pixel-platform {
+  position: absolute;
+  left: 50%;
+  bottom: -30px;
+  z-index: 0;
+  width: 360px;
+  max-width: 70vw;
+  height: 66px;
+  translate: calc(-50% + var(--px, 0) * 7px) 0;
+  color: color-mix(in srgb, var(--aqua-accent) 80%, #4a3428);
+  pointer-events: none;
+  animation: px-breathe 4.8s steps(4, end) infinite;
+}
+
+.pixel-platform svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 像素角色不做底部渐隐：保持方块边缘锐利 */
+.portrait__mask--crisp {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.pixel-motes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pixel-mote {
+  position: absolute;
+  background: #ffcf8a;
+  opacity: 0;
+  animation-name: px-mote-rise, px-mote-blink;
+  animation-timing-function: linear, steps(2, end);
+  animation-iteration-count: infinite, infinite;
+}
+
+.pixel-mote:nth-child(3n) {
+  background: color-mix(in srgb, var(--aqua-accent) 70%, #fff);
+}
+
+.pixel-mote:nth-child(4n) {
+  background: #fff1d6;
+}
+
+/* 夜里：萤火虫，带一点柔光 */
+.pixel-motes.is-night .pixel-mote {
+  background: #f3e58a;
+  box-shadow: 0 0 8px 1px rgba(243, 229, 138, 0.7);
+}
+
+.pixel-motes.is-night .pixel-mote:nth-child(3n) {
+  background: #c7f0a4;
+  box-shadow: 0 0 8px 1px rgba(199, 240, 164, 0.6);
+}
+
+.pixel-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
+/* 接触阴影改为暖棕 */
+.portrait__contact-shadow {
+  background: radial-gradient(ellipse at center, rgba(90, 66, 52, 0.16) 0%, rgba(90, 66, 52, 0.07) 48%, transparent 76%);
+}
+
+/* --------------------------------------------------------------------------
+   RPG 对话框
+   -------------------------------------------------------------------------- */
+
+/* 软垫向下探出约 30px：对话框名牌要和它留出呼吸，否则大屏下两者会贴在一起 */
+.launcher__caption {
+  margin-top: clamp(38px, 5vh, 56px);
+}
+
+.dialog {
+  --frame-drop: rgba(90, 66, 52, 0.16);
+  position: relative;
+  width: clamp(420px, 46vw, 680px);
+  min-height: 92px;
+  padding: 30px 30px 20px;
+  text-align: left;
+  background: var(--px-fill-soft);
+}
+
+/* 内圈第二道细线：经典 RPG 双线对话框 */
+.dialog::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--pu) * 2);
+  pointer-events: none;
+  box-shadow: 0 0 0 var(--pu) color-mix(in srgb, var(--aqua-accent) 38%, transparent);
+}
+
+.dialog__name {
+  --frame-drop: transparent;
+  position: absolute;
+  left: 20px;
+  top: -20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 14px;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  color: #fffaf1;
+  background: color-mix(in srgb, var(--aqua-accent) 72%, #4a3428);
+  text-shadow: var(--pu) var(--pu) 0 rgba(74, 52, 40, 0.35);
+}
+
+.dialog__badge {
+  padding: 2px 6px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--ink-strong);
+  text-shadow: none;
+  background: #fffaf1;
+}
+
+.dialog.is-muted .dialog__name {
+  background: var(--ink-faint);
+}
+
+.dialog__text {
+  min-height: 2em;
+  font-size: 24px;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  /* 避免「吧。」「光吧。」这种两三个字孤零零掉到末行 */
+  text-wrap: pretty;
+  color: var(--ink-strong);
+}
+
+.dialog.is-poke-reaction .dialog__name {
+  animation: px-hop 360ms steps(3, end);
+}
+
+.typewriter__ghost {
+  visibility: hidden;
+}
+
+.typewriter__caret {
+  position: absolute;
+  right: 18px;
+  bottom: 10px;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--aqua-accent) 72%, #4a3428);
+  opacity: 0;
+}
+
+.typewriter__caret.is-done {
+  animation: px-caret 1s steps(2, end) infinite;
+}
+
+.launcher__cta {
+  margin-top: 26px;
+}
+
+/* --------------------------------------------------------------------------
+   左侧 AI 伙伴栏：每个 AI 一张卡片
+   -------------------------------------------------------------------------- */
+
+.roster {
+  grid-column: 1;
+  grid-row: 1;
+  position: relative;
+  inset: auto;
+  z-index: 20;
+  align-self: end;
+  justify-self: start;
+  /* 下限 256：再窄备注就只剩省略号；1280 宽时侧列 330px，256 + 边距仍放得下 */
+  width: clamp(256px, 19vw, 300px);
+  margin: 0 0 var(--gap-edge) var(--gap-edge);
+  padding: 12px 10px 10px;
+  background: var(--px-fill-soft);
+}
+
+.roster__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0 0 8px;
+  padding: 0 6px 8px;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: var(--ink-body);
+  border-bottom: var(--pu) dashed color-mix(in srgb, var(--ink-faint) 70%, transparent);
+}
+
+.roster__count {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.roster__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: min(44vh, calc(100vh - 300px));
+  margin: 0;
+  padding: 2px 2px 2px 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.roster__item {
+  --item-accent: var(--ink-faint);
+  --item-deep: color-mix(in srgb, var(--item-accent) 72%, #4a3428);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 8px 4px 2px;
+  text-align: left;
+  outline: none;
+  transition: background-color 160ms steps(2, end);
+}
+
+.roster__item:hover {
+  background: color-mix(in srgb, var(--item-accent) 14%, transparent);
+}
+
+.roster__item.is-active {
+  background: color-mix(in srgb, var(--item-accent) 24%, var(--px-fill));
+  box-shadow:
+    0 calc(var(--pu) * -1) 0 0 var(--item-deep),
+    0 var(--pu) 0 0 var(--item-deep),
+    calc(var(--pu) * -1) 0 0 0 var(--item-deep),
+    var(--pu) 0 0 0 var(--item-deep);
+}
+
+.roster__item:focus-visible {
+  box-shadow: 0 0 0 var(--pu) color-mix(in srgb, var(--item-accent) 70%, transparent);
+}
+
+.roster__cursor {
+  flex: none;
+  width: 12px;
+  font-size: 12px;
+  color: var(--item-deep);
+  opacity: 0;
+}
+
+.roster__item.is-active .roster__cursor {
+  opacity: 1;
+  animation: px-nudge 640ms steps(2, end) infinite;
+}
+
+.roster__avatar {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--item-accent) 22%, #fffaf1);
+  box-shadow: 0 0 0 var(--pu) var(--item-deep);
+}
+
+/* 立绘裁出头像：放大到上半身，视线落在脸部 */
+.roster__avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 0%;
+  transform: scale(2.2);
+  transform-origin: 50% 14%;
+  -webkit-user-drag: none;
+}
+
+/* 作者提供的独立头像：原样铺满 */
+.roster__avatar.is-thumb img {
+  object-position: 50% 50%;
+  transform: none;
+}
+
+/* 像素角色本身就是小尺寸 Q 版：整只放进来，保持最近邻放大 */
+.roster__avatar.is-pixel img {
+  object-fit: contain;
+  object-position: 50% 30%;
+  transform: scale(1.7);
+  transform-origin: 50% 30%;
+  image-rendering: pixelated;
+}
+
+.roster__avatar-initial,
+.roster__avatar-plus {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: 24px;
+  line-height: 1;
+  color: #fffaf1;
+  background: var(--item-deep);
+}
+
+.roster__item.is-slot .roster__avatar {
+  background: transparent;
+  box-shadow: none;
+  outline: var(--pu) dashed var(--ink-faint);
+  outline-offset: calc(var(--pu) * -1);
+}
+
+.roster__avatar-plus {
+  color: var(--ink-soft);
+  background: transparent;
+}
+
+.roster__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.roster__label {
+  overflow: hidden;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-body);
+}
+
+.roster__item:hover .roster__label,
+.roster__item.is-active .roster__label {
+  color: var(--ink-strong);
+}
+
+.roster__note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.roster__badge {
+  flex: none;
+  padding: 0 4px;
+  line-height: 16px;
+  letter-spacing: 0.04em;
+  color: #fffaf1;
+  background: var(--item-deep);
+}
+
+.roster__note-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.roster__item:not(.is-active) .roster__note-text {
+  color: var(--ink-faint);
+}
+
+.roster__hint {
+  padding: 8px 6px 0;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--ink-faint);
+}
+
+.credits {
+  font-size: 12px;
+  line-height: 2;
+  letter-spacing: 0.08em;
+}
+
+/* --------------------------------------------------------------------------
+   退场气泡 / 提示条 / 点击火花
+   -------------------------------------------------------------------------- */
+
+.leave-bubble {
+  border: 0;
+  border-radius: 0;
+  background: var(--px-fill);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  --frame-line: color-mix(in srgb, var(--leave-accent, var(--aqua-accent)) 60%, #4a3428);
+}
+
+/* 方块阶梯小尾巴，指向角色 */
+.leave-bubble::after {
+  content: '';
+  position: absolute;
+  left: -2px;
+  bottom: -10px;
+  width: 6px;
+  height: 6px;
+  background: var(--px-fill);
+  box-shadow:
+    -2px 0 0 0 var(--frame-line),
+    0 2px 0 0 var(--frame-line),
+    -4px 4px 0 0 var(--frame-line),
+    -2px 4px 0 0 var(--frame-line);
+}
+
+.leave-bubble__speaker {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+}
+
+.leave-bubble__speaker::before {
+  border-radius: 0;
+  width: 6px;
+  height: 6px;
+}
+
+.leave-bubble__text {
+  font-size: 12px;
+  line-height: 1.75;
+  color: var(--ink-strong);
+}
+
+.toast {
+  border-radius: 0;
+  padding: 10px 18px;
+  font-size: 12px;
+  color: var(--ink-strong);
+  background: var(--px-fill);
+  backdrop-filter: none;
+  filter: none;
+  transition:
+    opacity 240ms steps(3, end),
+    transform 240ms steps(3, end);
+}
+
+.toast__action {
+  padding: 2px 8px;
+  color: #fffaf1;
+  background: color-mix(in srgb, var(--aqua-accent) 72%, #4a3428);
+}
+
+.toast__action.is-muted {
+  color: var(--ink-body);
+  background: transparent;
+}
+
+.toast__action:hover {
+  color: #fffaf1;
+  background: var(--ink-strong);
+}
+
+.tap__spark {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  background: color-mix(in srgb, var(--aqua-accent) 75%, #4a3428);
+  animation: px-spark 560ms steps(6, end) forwards;
+}
+
+.tap__spark:nth-child(odd) {
+  background: var(--warm-sun);
+}
+
+/* --------------------------------------------------------------------------
+   启动页
+   -------------------------------------------------------------------------- */
+
+.splash__name {
+  font-size: 36px;
+  font-weight: 400;
+  letter-spacing: 0.3em;
+  padding-left: 0.3em;
+  text-shadow: calc(var(--pu) * 1.5) calc(var(--pu) * 1.5) 0 color-mix(in srgb, var(--aqua-accent) 55%, transparent);
+}
+
+.splash__greeting {
+  font-size: 24px;
+  letter-spacing: 0.12em;
+  padding-left: 0.12em;
+}
+
+/* --------------------------------------------------------------------------
+   关键帧（全部 steps()，动起来像逐帧动画）
+   -------------------------------------------------------------------------- */
+
+@keyframes px-nudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(var(--pu));
+  }
+}
+
+@keyframes px-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(calc(var(--pu) * -1));
+  }
+}
+
+@keyframes px-hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(calc(var(--pu) * -3));
+  }
+}
+
+@keyframes px-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@keyframes px-caret {
+  0%,
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(var(--pu));
+  }
+}
+
+@keyframes px-mote-rise {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(var(--drift, 0px), -160px, 0);
+  }
+}
+
+@keyframes px-mote-blink {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes px-spark {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy));
+  }
+}
+
+/* 减弱动效 */
+.aqua-reduce .pixel-mote,
+.aqua-reduce .pixel-platform,
+.aqua-reduce .day-icon,
+.aqua-reduce .roster__cursor,
+.aqua-reduce .typewriter__caret,
+.aqua-reduce .px-btn__arrow,
+.aqua-reduce .dialog__name {
+  animation: none !important;
+}
+
+.aqua-reduce .pixel-fx {
+  display: none;
+}
+
+/* --------------------------------------------------------------------------
+   窄窗口（< 1180px）：伙伴栏收成一列头像，给对话框让位
+   -------------------------------------------------------------------------- */
+@media (max-width: 1180px) {
+  .roster {
+    width: auto;
+    padding: 10px 8px 8px;
+  }
+
+  .roster__head {
+    justify-content: center;
+    padding: 0 0 8px;
+  }
+
+  .roster__head > span:first-child,
+  .roster__text,
+  .roster__cursor,
+  .roster__hint {
+    display: none;
+  }
+
+  .roster__item {
+    padding: 4px;
+  }
+
+  .dialog {
+    width: min(520px, calc(100vw - 260px));
+  }
+}
+
+/* --------------------------------------------------------------------------
+   大屏（≥ 1440 × 820）：整块 UI 上一个台阶，而不是让 24px 对话框浮在大片留白里。
+   阈值按 1080p@125% 缩放（CSS 视口 1536×864）也能命中来定。
+   只跳离散档 —— 像素字只有 12 / 24 两个合法尺寸，连续缩放会糊。
+   -------------------------------------------------------------------------- */
+@media (min-width: 1440px) and (min-height: 820px) {
+  .dialog {
+    width: 720px;
+    min-height: 112px;
+    padding: 38px 40px 26px;
+  }
+
+  .dialog__name {
+    left: 24px;
+    top: -24px;
+    height: 44px;
+    padding: 0 18px;
+  }
+
+  /* 1440 宽时侧列只有 360px：伙伴栏 + 边距须 ≤ 侧列，否则会探进对话框所在的中列 */
+  .roster {
+    width: clamp(260px, 20vw, 320px);
+  }
+
+  .roster__item {
+    padding: 6px 10px 6px 2px;
+  }
+}
+
+/* 角色专属入场幕布（entrySweep）：保留棋盘格肌理，只是换成淡紫色调 */
+.entry-sweep__curtain {
+  background-color: #f8f2fd;
+  background-image: conic-gradient(#f1e8fb 25%, transparent 0 50%, #f1e8fb 0 75%, transparent 0);
+  background-size: 32px 32px;
+}
+
+/* --------------------------------------------------------------------------
+   舞台专属自然背景：月光照在银白色湖面（stageTheme.backdrop === "moonlit-lake"）
+   -------------------------------------------------------------------------- */
+
+.stage-backdrop-lake {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 1;
+  visibility: hidden;
+  clip-path: circle(0% at 50% 62%);
+  will-change: clip-path;
+  background: linear-gradient(180deg, #F6F9FD 0%, #EBF1F9 48%, #E1EAF6 100%);
+  box-shadow: inset 0 0 110px rgba(155, 184, 224, 0.2);
+}
+
+/* 极淡的银白水平水波微光纹理（替代默认黄色棋盘格） */
+.stage-backdrop-lake__shimmer {
+  position: absolute;
+  inset: 0;
+  background-image:
+    repeating-linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.42) 0px,
+      rgba(255, 255, 255, 0.42) 2px,
+      transparent 2px,
+      transparent 10px,
+      rgba(200, 220, 242, 0.24) 10px,
+      rgba(200, 220, 242, 0.24) 12px,
+      transparent 12px,
+      transparent 22px
+    ),
+    radial-gradient(ellipse 68% 28% at 50% 62%, rgba(255, 255, 255, 0.48), transparent 72%);
+  background-size: 100% 22px, 100% 100%;
+  opacity: 0.76;
+  animation: px-lake-shimmer 6.4s steps(4, end) infinite;
+}
+
+/* 角色脚下柔和的银白色月光倒影光晕 */
+.stage-backdrop-lake__reflection {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse 34% 12% at 50% 58%,
+      rgba(255, 255, 255, 0.88) 0%,
+      rgba(232, 242, 252, 0.58) 46%,
+      transparent 78%
+    ),
+    repeating-linear-gradient(
+      180deg,
+      transparent 0px,
+      transparent 4px,
+      rgba(255, 255, 255, 0.42) 4px,
+      rgba(255, 255, 255, 0.42) 6px
+    );
+  -webkit-mask-image: radial-gradient(ellipse 38% 18% at 50% 60%, #000 18%, transparent 78%);
+  mask-image: radial-gradient(ellipse 38% 18% at 50% 60%, #000 18%, transparent 78%);
+  opacity: 0.9;
+  animation: px-lake-glow 5.2s steps(4, end) infinite;
+}
+
+/* 切换进出月光湖面时，氛围、暗角、光尘与脚底元素 0.7s 平滑同步冷银色调 */
+.atmo,
+.film-vignette {
+  transition: opacity 0.7s ease;
+}
+
+.launcher--moonlit-lake .atmo,
+.aqua-theme--moonlit-lake .splash .atmo {
+  opacity: 0.16;
+}
+
+.launcher--moonlit-lake .film-vignette,
+.aqua-theme--moonlit-lake .splash .film-vignette {
+  opacity: 0.12;
+}
+
+.launcher--moonlit-lake .glint {
+  background: radial-gradient(closest-side, rgba(212, 229, 250, 0.28), transparent);
+}
+
+.launcher--moonlit-lake .pixel-motes:not(.is-night) .pixel-mote {
+  background: #ffffff;
+}
+
+.launcher--moonlit-lake .pixel-motes:not(.is-night) .pixel-mote:nth-child(3n) {
+  background: #cfe1f7;
+}
+
+.launcher--moonlit-lake .pixel-motes:not(.is-night) .pixel-mote:nth-child(4n) {
+  background: #e8f2fd;
+}
+
+.launcher--moonlit-lake .portrait__contact-shadow,
+.aqua-theme--moonlit-lake .splash .portrait__contact-shadow {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(92, 118, 158, 0.18) 0%,
+    rgba(92, 118, 158, 0.08) 48%,
+    transparent 76%
+  );
+}
+
+.launcher--moonlit-lake .pixel-platform,
+.aqua-theme--moonlit-lake .splash .pixel-platform {
+  color: color-mix(in srgb, var(--aqua-accent) 78%, #647b9e);
+}
+
+@keyframes px-lake-shimmer {
+  0%,
+  100% {
+    opacity: 0.66;
+    background-position: 0 0, 50% 50%;
+  }
+  50% {
+    opacity: 0.86;
+    background-position: 0 2px, 50% 50%;
+  }
+}
+
+@keyframes px-lake-glow {
+  0%,
+  100% {
+    opacity: 0.82;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.aqua-reduce .stage-backdrop-lake__shimmer,
+.aqua-reduce .stage-backdrop-lake__reflection {
+  animation: none !important;
+}
+
+.aqua-reduce .stage-backdrop-lake,
+.aqua-reduce .atmo,
+.aqua-reduce .film-vignette {
+  transition-duration: 0.18s;
+}
+
+/* --------------------------------------------------------------------------
+   常驻像素光效层像素化 + 月光湖面脚底周期微涟漪（每 4.5s 一圈）
+   -------------------------------------------------------------------------- */
+
+.portrait__pixel-layer--sparkle {
+  image-rendering: pixelated;
+}
+
+.portrait__lake-ripple {
+  display: none;
+}
+
+.launcher--moonlit-lake .portrait .portrait__lake-ripple {
+  display: block;
+  position: absolute;
+  left: 50%;
+  bottom: -30px;
+  z-index: 0;
+  width: 360px;
+  max-width: 70vw;
+  height: 66px;
+  translate: calc(-50% + var(--px, 0) * 7px) 0;
+  pointer-events: none;
+  opacity: 0;
+  transform-origin: 50% 50%;
+}
+
+.launcher--moonlit-lake .portrait .portrait__lake-ripple svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.launcher--moonlit-lake .portrait:not(.is-transitioning) .portrait__lake-ripple {
+  animation: px-lake-idle-ripple 4.5s ease-out infinite;
+}
+
+.launcher--moonlit-lake .portrait.is-transitioning .portrait__lake-ripple {
+  opacity: 0;
+  animation: none;
+  transition: opacity 0.35s ease;
+}
+
+@keyframes px-lake-idle-ripple {
+  0% {
+    opacity: 0;
+    transform: scale(0.74);
+  }
+  18% {
+    opacity: 0.35;
+    transform: scale(0.92);
+  }
+  74% {
+    opacity: 0;
+    transform: scale(1.48);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.48);
+  }
+}
+
+.aqua-reduce .portrait__lake-ripple {
+  display: none !important;
+  animation: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   舞台专属自然背景：午后暖杏书房（stageTheme.backdrop === "warm-reading"）
+   -------------------------------------------------------------------------- */
+
+.stage-backdrop-reading {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 1;
+  visibility: hidden;
+  clip-path: circle(0% at 100% 0%);
+  will-change: clip-path;
+  background: linear-gradient(180deg, #FDF8F0 0%, #F6ECDC 50%, #EDE0CC 100%);
+  box-shadow: inset 0 0 110px rgba(212, 122, 74, 0.14);
+}
+
+/* 右上角柔和斜洒的午后暖金窗光光晕 */
+.stage-backdrop-reading__sunbeam {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse 56% 52% at 88% 8%,
+      rgba(242, 193, 125, 0.44) 0%,
+      rgba(250, 224, 178, 0.24) 44%,
+      transparent 76%
+    ),
+    linear-gradient(
+      225deg,
+      rgba(248, 214, 158, 0.28) 0%,
+      rgba(242, 193, 125, 0.12) 28%,
+      transparent 58%
+    );
+  animation: px-reading-sun 6.4s steps(4, end) infinite;
+}
+
+/* 极淡羊皮纸纵横细暗纹 */
+.stage-backdrop-reading__parchment {
+  position: absolute;
+  inset: 0;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(140, 102, 70, 0.03) 0px,
+      rgba(140, 102, 70, 0.03) 1px,
+      transparent 1px,
+      transparent 14px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(140, 102, 70, 0.025) 0px,
+      rgba(140, 102, 70, 0.025) 1px,
+      transparent 1px,
+      transparent 18px
+    );
+  opacity: 0.9;
+}
+
+/* 脚底暖杏色柔光光晕 */
+.stage-backdrop-reading__footglow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 34% 12% at 50% 58%,
+    rgba(242, 193, 125, 0.56) 0%,
+    rgba(212, 122, 74, 0.2) 48%,
+    transparent 78%
+  );
+  animation: px-reading-glow 5.6s steps(4, end) infinite;
+}
+
+.launcher--warm-reading .atmo,
+.aqua-theme--warm-reading .splash .atmo {
+  opacity: 0.18;
+}
+
+.launcher--warm-reading .film-vignette,
+.aqua-theme--warm-reading .splash .film-vignette {
+  opacity: 0.14;
+}
+
+.launcher--warm-reading .glint {
+  background: radial-gradient(closest-side, rgba(242, 193, 125, 0.24), transparent);
+}
+
+.launcher--warm-reading .pixel-motes:not(.is-night) .pixel-mote {
+  background: #f2c17d;
+}
+
+.launcher--warm-reading .pixel-motes:not(.is-night) .pixel-mote:nth-child(3n) {
+  background: #e59a6e;
+}
+
+.launcher--warm-reading .pixel-motes:not(.is-night) .pixel-mote:nth-child(4n) {
+  background: #faf3e3;
+}
+
+.launcher--warm-reading .portrait__contact-shadow,
+.aqua-theme--warm-reading .splash .portrait__contact-shadow {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(116, 74, 48, 0.18) 0%,
+    rgba(116, 74, 48, 0.07) 48%,
+    transparent 76%
+  );
+}
+
+.launcher--warm-reading .pixel-platform,
+.aqua-theme--warm-reading .splash .pixel-platform {
+  color: color-mix(in srgb, var(--aqua-accent) 78%, #6d4732);
+}
+
+@keyframes px-reading-sun {
+  0%,
+  100% {
+    opacity: 0.84;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes px-reading-glow {
+  0%,
+  100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.aqua-reduce .stage-backdrop-reading__sunbeam,
+.aqua-reduce .stage-backdrop-reading__footglow {
+  animation: none !important;
+}
+
+.aqua-reduce .stage-backdrop-reading {
+  transition-duration: 0.18s;
+}
+
+/* --------------------------------------------------------------------------
+   舞台专属自然背景：暮夜雾紫哥特背景（stageTheme.backdrop === "twilight-gothic"）
+   -------------------------------------------------------------------------- */
+
+.stage-backdrop-gothic {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 1;
+  visibility: hidden;
+  clip-path: circle(0% at 100% 100%);
+  will-change: clip-path;
+  background: linear-gradient(180deg, #F5EEF5 0%, #EAE0EC 50%, #DFD1E2 100%);
+  box-shadow: inset 0 0 110px rgba(184, 59, 94, 0.14);
+}
+
+/* 极淡哥特菱格暗纹（保持顶部可可棕文字与对话框清晰可读） */
+.stage-backdrop-gothic__lattice {
+  position: absolute;
+  inset: 0;
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      rgba(110, 68, 108, 0.045) 0px,
+      rgba(110, 68, 108, 0.045) 1px,
+      transparent 1px,
+      transparent 20px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(110, 68, 108, 0.045) 0px,
+      rgba(110, 68, 108, 0.045) 1px,
+      transparent 1px,
+      transparent 20px
+    );
+  opacity: 0.85;
+}
+
+/* 脚底柔和绯红暗金光晕 */
+.stage-backdrop-gothic__glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse 32% 11% at 50% 58%,
+      rgba(217, 178, 111, 0.34) 0%,
+      rgba(200, 62, 98, 0.24) 48%,
+      transparent 78%
+    ),
+    radial-gradient(
+      ellipse 44% 16% at 50% 59%,
+      rgba(184, 59, 94, 0.16) 0%,
+      transparent 74%
+    );
+  animation: px-gothic-glow 5.6s steps(4, end) infinite;
+}
+
+.launcher--twilight-gothic .atmo,
+.aqua-theme--twilight-gothic .splash .atmo {
+  opacity: 0.16;
+}
+
+.launcher--twilight-gothic .film-vignette,
+.aqua-theme--twilight-gothic .splash .film-vignette {
+  opacity: 0.14;
+}
+
+.launcher--twilight-gothic .glint {
+  background: radial-gradient(closest-side, rgba(200, 62, 98, 0.2), transparent);
+}
+
+.launcher--twilight-gothic .pixel-motes:not(.is-night) .pixel-mote {
+  background: #E6C27A;
+}
+
+.launcher--twilight-gothic .pixel-motes:not(.is-night) .pixel-mote:nth-child(3n) {
+  background: #D96886;
+}
+
+.launcher--twilight-gothic .pixel-motes:not(.is-night) .pixel-mote:nth-child(4n) {
+  background: #F3E6F4;
+}
+
+.launcher--twilight-gothic .portrait__contact-shadow,
+.aqua-theme--twilight-gothic .splash .portrait__contact-shadow {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(88, 44, 76, 0.2) 0%,
+    rgba(88, 44, 76, 0.08) 48%,
+    transparent 76%
+  );
+}
+
+.launcher--twilight-gothic .pixel-platform,
+.aqua-theme--twilight-gothic .splash .pixel-platform {
+  color: color-mix(in srgb, var(--aqua-accent) 76%, #4e2b45);
+}
+
+@keyframes px-gothic-glow {
+  0%,
+  100% {
+    opacity: 0.8;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.aqua-reduce .stage-backdrop-gothic__glow {
+  animation: none !important;
+}
+
+.aqua-reduce .stage-backdrop-gothic {
+  transition-duration: 0.18s;
+}
+
+/* --------------------------------------------------------------------------
+   舞台专属自然背景：海盐晴空厨房背景（stageTheme.backdrop === "sea-salt-kitchen"）
+   -------------------------------------------------------------------------- */
+
+.stage-backdrop-kitchen {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 1;
+  visibility: hidden;
+  clip-path: circle(0% at 0% 100%);
+  will-change: clip-path;
+  background: linear-gradient(180deg, #F2FAFE 0%, #E1F2FC 50%, #CFE7F8 100%);
+  box-shadow: inset 0 0 110px rgba(59, 130, 196, 0.12);
+}
+
+/* 极淡的蓝白方格餐桌布暗纹（保持顶部可可棕字与对话框清晰可读） */
+.stage-backdrop-kitchen__gingham {
+  position: absolute;
+  inset: 0;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(59, 130, 196, 0.038) 0px,
+      rgba(59, 130, 196, 0.038) 16px,
+      rgba(255, 255, 255, 0.12) 16px,
+      rgba(255, 255, 255, 0.12) 32px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(59, 130, 196, 0.038) 0px,
+      rgba(59, 130, 196, 0.038) 16px,
+      rgba(255, 255, 255, 0.12) 16px,
+      rgba(255, 255, 255, 0.12) 32px
+    );
+  opacity: 0.85;
+}
+
+/* 脚底海盐晴空暖白柔光 */
+.stage-backdrop-kitchen__glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse 34% 12% at 50% 58%,
+      rgba(255, 253, 245, 0.88) 0%,
+      rgba(225, 242, 252, 0.56) 48%,
+      transparent 78%
+    ),
+    radial-gradient(
+      ellipse 46% 18% at 50% 59%,
+      rgba(98, 168, 229, 0.16) 0%,
+      transparent 74%
+    );
+  animation: px-kitchen-glow 5.4s steps(4, end) infinite;
+}
+
+.launcher--sea-salt-kitchen .atmo,
+.aqua-theme--sea-salt-kitchen .splash .atmo {
+  opacity: 0.16;
+}
+
+.launcher--sea-salt-kitchen .film-vignette,
+.aqua-theme--sea-salt-kitchen .splash .film-vignette {
+  opacity: 0.12;
+}
+
+.launcher--sea-salt-kitchen .glint {
+  background: radial-gradient(closest-side, rgba(207, 231, 248, 0.3), transparent);
+}
+
+.launcher--sea-salt-kitchen .pixel-motes:not(.is-night) .pixel-mote {
+  background: #ffffff;
+}
+
+.launcher--sea-salt-kitchen .pixel-motes:not(.is-night) .pixel-mote:nth-child(3n) {
+  background: #93c9f5;
+}
+
+.launcher--sea-salt-kitchen .pixel-motes:not(.is-night) .pixel-mote:nth-child(4n) {
+  background: #fff7e6;
+}
+
+.launcher--sea-salt-kitchen .portrait__contact-shadow,
+.aqua-theme--sea-salt-kitchen .splash .portrait__contact-shadow {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(56, 98, 145, 0.18) 0%,
+    rgba(56, 98, 145, 0.08) 48%,
+    transparent 76%
+  );
+}
+
+.launcher--sea-salt-kitchen .pixel-platform,
+.aqua-theme--sea-salt-kitchen .splash .pixel-platform {
+  color: color-mix(in srgb, var(--aqua-accent) 76%, #3f638a);
+}
+
+@keyframes px-kitchen-glow {
+  0%,
+  100% {
+    opacity: 0.82;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.aqua-reduce .stage-backdrop-kitchen__glow {
+  animation: none !important;
+}
+
+.aqua-reduce .stage-backdrop-kitchen {
+  transition-duration: 0.18s;
+}

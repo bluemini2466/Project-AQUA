@@ -19,6 +19,9 @@
     "textPrimary": "#f4f7ff",
     "textSecondary": "#b7c2df"
   },
+  "stageTheme": {
+    "switchFx": "pixel-wipe"
+  },
   "assets": {
     "portrait": "assets/portrait.svg",
     "fallbackPortrait": "assets/portrait.svg",
@@ -28,6 +31,9 @@
       "startupSfx": null,
       "voiceGreeting": null
     }
+  },
+  "reactions": {
+    "onLeave": "我先退回水面之下，随时可以再唤我。"
   },
   "anchors": {
     "leftEye": { "x": 0.435, "y": 0.255 },

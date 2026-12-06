@@ -130,9 +130,9 @@ p {
   border-radius: 50%;
   background: radial-gradient(
     closest-side,
-    var(--water-ice),
-    color-mix(in srgb, var(--aqua-accent) 12%, transparent) 48%,
-    var(--water-cyan) 72%,
+    var(--stage-glow-primary),
+    color-mix(in srgb, var(--stage-glow-primary) 58%, var(--stage-glow-secondary)) 48%,
+    var(--stage-glow-secondary) 72%,
     transparent 100%
   );
   animation: aqua-breathe 10s ease-in-out infinite;
@@ -149,7 +149,7 @@ p {
   left: 26%;
   top: 14%;
   width: min(72vh, 640px);
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--aqua-accent) 11%, transparent), transparent);
+  background: radial-gradient(closest-side, var(--stage-glow-primary), transparent);
   animation: aqua-drift-a 24s ease-in-out infinite;
 }
 
@@ -157,8 +157,122 @@ p {
   right: 20%;
   top: 36%;
   width: min(62vh, 540px);
-  background: radial-gradient(closest-side, var(--water-cyan), transparent);
+  background: radial-gradient(closest-side, var(--stage-glow-secondary), transparent);
   animation: aqua-drift-b 31s ease-in-out infinite;
+}
+
+.atmo__pixel-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--stage-pixel-grid-opacity, 0);
+  background-image:
+    linear-gradient(to right, rgba(139, 92, 246, 0.9) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(139, 92, 246, 0.9) 1px, transparent 1px);
+  background-size: 16px 16px;
+  mask-image: radial-gradient(ellipse 72% 68% at 50% 46%, #000 0%, rgba(0, 0, 0, 0.55) 58%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 72% 68% at 50% 46%, #000 0%, rgba(0, 0, 0, 0.55) 58%, transparent 100%);
+}
+
+/* 角色切入专属对角线淡紫幕布 + 全屏 Gemini 四角星河（z-index 严控在立绘与 UI 之下） */
+.stage-backdrop-reveal {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.stage-backdrop-reveal__curtain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  clip-path: circle(0% at 0% 0%);
+  will-change: clip-path, opacity;
+  /* 通透冰川柔白中心（70%+ 无雾遮挡），仅在左上与右下边角铺设柔和弥散极光 */
+  background:
+    radial-gradient(ellipse 46% 42% at 6% 8%, rgba(192, 132, 252, 0.2), rgba(147, 197, 253, 0.14) 44%, transparent 76%),
+    radial-gradient(ellipse 48% 44% at 94% 92%, rgba(244, 114, 182, 0.16), rgba(216, 180, 254, 0.18) 46%, transparent 78%);
+}
+
+.stage-backdrop-reveal__stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.stage-backdrop-reveal__layer {
+  position: absolute;
+  inset: -16px;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.stage-backdrop-reveal__star {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 0 3px rgba(192, 132, 252, 0.18));
+}
+
+/* 切入时从左上角向右下角扫过并常驻留存的高级淡紫星光背景 */
+.entry-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.entry-sweep__curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 1;
+  visibility: hidden;
+  clip-path: circle(0% at 0% 0%);
+  background: linear-gradient(135deg, #f5f0ff 0%, #f3e8ff 50%, #faf5ff 100%);
+  will-change: clip-path;
+}
+
+.entry-sweep__beam {
+  position: absolute;
+  inset: -45%;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  background: linear-gradient(
+    135deg,
+    transparent 12%,
+    rgba(192, 132, 252, 0.24) 40%,
+    rgba(232, 121, 249, 0.14) 58%,
+    transparent 86%
+  );
+  will-change: transform, opacity;
+}
+
+.entry-sweep__stars {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.entry-sweep__star {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 0 4px rgba(192, 132, 252, 0.22));
 }
 
 .film-grain {
@@ -191,14 +305,20 @@ p {
 }
 
 /* --------------------------------------------------------------------------
-   立绘：真实图片 + 底部柔和渐隐遮罩 + 切换时的对焦式交叉溶解
+   立绘：固定舞台尺寸 + 双层绝对定位 <img> GPU 加速 + GSAP Overlap 演进
    -------------------------------------------------------------------------- */
 
-/* 高度固定、宽度随人物主体宽高比自适应（由 PortraitFrame 写入 aspect-ratio） */
+/* 舞台外框尺寸恒定，角色切换时绝不触发 DOM Layout 重排或跨角色比例拉扯 */
 .portrait {
+  /* 40vw 兜底：超宽窗口里不让 vh 把角色撑得过大 */
+  --stage-h: clamp(260px, min(46vh, 38vw), 560px);
   position: relative;
-  height: min(44vh, 460px);
-  aspect-ratio: 3 / 4;
+  width: min(68vw, 620px);
+  height: var(--stage-h);
+}
+
+.portrait__parallax {
+  translate: calc(var(--px, 0) * 7px) calc(var(--py, 0) * 5px);
 }
 
 .portrait__mask {
@@ -209,20 +329,126 @@ p {
   mask-image: var(--portrait-fade);
 }
 
+/* 角色脚底接触阴影：置于遮罩外以防底部被裁切，随切入轻跳与呼吸同步微幅缩放 */
+.portrait__shadows {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.portrait__contact-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 1.4%;
+  width: 34%;
+  max-width: 210px;
+  height: 24px;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(88, 28, 135, 0.14) 0%,
+    rgba(88, 28, 135, 0.07) 48%,
+    transparent 76%
+  );
+  filter: blur(2px);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+/* 纯白底视频流演员层与配套高清静图层：共享完全一致的 16:9 几何定位，动态播视频（multiply 融入水光），静止 100ms 极速切无损高清静图 */
+.portrait__video-layer,
+.portrait__hd-static-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  translate: calc(var(--px, 0) * 7px) calc(var(--py, 0) * 5px);
+  transform-origin: 50% 88%;
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.portrait__video-layer {
+  mix-blend-mode: multiply;
+}
+
+.portrait__hd-static-layer {
+  z-index: 3;
+}
+
+.portrait__video-layer.is-leaving,
+.portrait__hd-static-layer.is-leaving {
+  z-index: 1;
+}
+
+.portrait-media-16x9 {
+  position: absolute;
+  left: 50%;
+  top: -3%;
+  height: calc(var(--stage-h) * 1.14);
+  width: calc(var(--stage-h) * 1.14 * 16 / 9);
+  max-width: none;
+  object-fit: contain;
+  object-position: 50% 50%;
+  transform: translate3d(-50%, 0, 0);
+  opacity: 0;
+  pointer-events: none;
+  backface-visibility: hidden;
+  -webkit-user-drag: none;
+  /* 边缘椭圆径向羽化 × 底部水面渐隐遮罩求交集，视频与高清静图共享完全相同的遮罩边界 */
+  -webkit-mask-image:
+    radial-gradient(ellipse 39% 52% at 50% 49%, #000 68%, rgba(0, 0, 0, 0.72) 83%, transparent 96%),
+    linear-gradient(to bottom, #000 0%, #000 76%, rgba(0, 0, 0, 0.55) 89%, transparent 99%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(ellipse 39% 52% at 50% 49%, #000 68%, rgba(0, 0, 0, 0.72) 83%, transparent 96%),
+    linear-gradient(to bottom, #000 0%, #000 76%, rgba(0, 0, 0, 0.55) 89%, transparent 99%);
+  mask-composite: intersect;
+}
+
+.portrait-video {
+  visibility: hidden;
+  /* 轻微提亮夹紧视频压缩近白底（RGB 252~254 -> 255），配合 multiply 彻底消除淡灰边框 */
+  filter: brightness(1.018) contrast(1.015);
+}
+
+.portrait-hd-static {
+  will-change: opacity;
+}
+
 .portrait__layer {
   position: absolute;
   inset: 0;
-  transition:
-    opacity 1100ms var(--ease-soft),
-    filter 1200ms var(--ease-soft),
-    transform 1500ms var(--ease-expo);
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  transform-origin: bottom center;
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+  backface-visibility: hidden;
 }
 
-.portrait__layer.is-enter,
-.portrait__layer.is-leave {
-  opacity: 0;
-  filter: blur(6px);
-  transform: translateY(10px) scale(0.985);
+.portrait__layer.is-leaving {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.portrait__layer.is-active {
+  z-index: 2;
+}
+
+.portrait__actor-box {
+  position: relative;
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: 3 / 4;
+  transform-origin: bottom center;
 }
 
 .portrait-img {
@@ -232,6 +458,150 @@ p {
   height: 100%;
   object-fit: contain;
   object-position: 50% 100%;
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  -webkit-user-drag: none;
+}
+
+.portrait-img--base {
+  z-index: 1;
+}
+
+.portrait-img--overlay {
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* 真 1:1 像素混合渲染容器：所有图层绝对同框对齐 + 最近邻像素化渲染 */
+.portrait__actor-box--pixel-hybrid {
+  aspect-ratio: 1 / 1;
+}
+
+.portrait__pixel-stack {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: bottom center;
+  will-change: transform;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+.portrait__pixel-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  -webkit-user-drag: none;
+}
+
+.portrait__pixel-layer--base {
+  z-index: 1;
+  object-fit: contain;
+  object-position: 50% 100%;
+  will-change: opacity;
+}
+
+.portrait__actor-box--interactive {
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.portrait__poke-layer {
+  position: absolute;
+  left: 50%;
+  top: 2%;
+  z-index: 6;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.portrait__poke-symbol {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin-left: -9px;
+  pointer-events: none;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  animation: aqua-pixel-pop 0.85s ease-out forwards;
+}
+
+@keyframes aqua-pixel-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--poke-x, 0px), 0, 0);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(var(--poke-x, 0px), -4px, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--poke-x, 0px), -16px, 0);
+  }
+}
+
+.portrait__pixel-layer--overlay {
+  z-index: 2;
+  object-fit: contain;
+  object-position: 50% 100%;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.portrait__pixel-layer--blink {
+  z-index: 3;
+  object-fit: contain;
+  object-position: 50% 100%;
+  pointer-events: none;
+}
+
+.portrait__pixel-layer--sparkle {
+  z-index: 4;
+  display: block;
+  pointer-events: none;
+}
+
+/* 透明背景 Live2D WebGL 舞台：与静态立绘容器完全同框对齐 */
+.live2d-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.live2d-stage__host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.live2d-stage__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.live2d-stage__fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 100%;
+  pointer-events: none;
   -webkit-user-drag: none;
 }
 
@@ -252,88 +622,6 @@ p {
   animation: aqua-drop 6s ease-in-out infinite;
 }
 
-/* 角色脚下的椭圆涟漪 */
-/* 水光在人物脚下：涟漪中心落在立绘底边之下，人物像浮在水面上 */
-.ripples {
-  position: absolute;
-  left: 50%;
-  bottom: -10%;
-  width: 150%;
-  height: 22%;
-  translate: -50% 0;
-  pointer-events: none;
-}
-
-.ripples__pool {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: radial-gradient(
-    closest-side,
-    color-mix(in srgb, var(--aqua-accent) 16%, transparent),
-    color-mix(in srgb, var(--aqua-accent) 4%, transparent) 62%,
-    transparent
-  );
-}
-
-.ring {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--aqua-accent) 55%, transparent);
-  animation: aqua-ripple 7.2s cubic-bezier(0.2, 0.6, 0.35, 1) infinite both;
-}
-
-.ring--d2 {
-  animation-delay: 2.4s;
-}
-
-.ring--d3 {
-  animation-delay: 4.8s;
-}
-
-.ring--burst {
-  --o: 0.85;
-  border-color: color-mix(in srgb, var(--aqua-accent) 70%, transparent);
-  animation: aqua-ripple 2600ms var(--ease-expo) 1 both;
-}
-
-.ring--burst-late {
-  border-color: color-mix(in srgb, var(--aqua-accent) 50%, transparent);
-  animation-delay: 260ms;
-}
-
-/* 画面里的水平线 */
-/* 水平线：落在人物完全渐隐处，并在中段（人物身后）留空，不再拦腰穿过身体 */
-.horizon {
-  position: absolute;
-  left: 50%;
-  bottom: 3%;
-  width: 240%;
-  max-width: 92vw;
-  height: 1px;
-  translate: -50% 0;
-  pointer-events: none;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    color-mix(in srgb, var(--aqua-accent) 30%, transparent) 16%,
-    color-mix(in srgb, var(--aqua-accent) 12%, transparent) 30%,
-    transparent 38%,
-    transparent 62%,
-    color-mix(in srgb, var(--aqua-accent) 12%, transparent) 70%,
-    color-mix(in srgb, var(--aqua-accent) 30%, transparent) 84%,
-    transparent 100%
-  );
-}
-
-.horizon--draw {
-  animation: aqua-draw 1600ms var(--ease-expo) 120ms both;
-}
-
 .float {
   animation: aqua-float 7.5s ease-in-out infinite;
 }
@@ -344,164 +632,106 @@ p {
 
 .letter {
   display: inline-block;
-  animation: aqua-letter 1100ms var(--ease-expo) both;
+  animation: aqua-letter 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .soft-in {
-  animation: aqua-soft 1000ms var(--ease-expo) both;
+  animation: aqua-soft 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.stage-title {
-  display: flex;
-  justify-content: center;
-  padding-left: 0.42em;
-  font-size: 30px;
-  font-weight: 300;
-  line-height: 1.2;
-  letter-spacing: 0.42em;
-  color: var(--ink-strong);
+/* 角色切换退场：立绘旁浮现的半透明水雾感“委屈/交接”轻语气泡 */
+.stage-figure-anchor {
+  position: relative;
+  z-index: 10;
 }
 
-.stage-title.is-muted {
-  color: #94a3b8;
+.leave-bubble {
+  position: absolute;
+  left: calc(50% + 142px);
+  top: 15%;
+  z-index: 8;
+  width: max-content;
+  max-width: min(236px, 28vw);
+  padding: 11px 16px 12px;
+  border-radius: 18px 18px 18px 4px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(248, 251, 255, 0.74) 100%
+  );
+  border: 1px solid color-mix(in srgb, var(--leave-accent, var(--aqua-accent)) 28%, rgba(255, 255, 255, 0.92));
+  box-shadow:
+    0 2px 6px rgba(15, 23, 42, 0.03),
+    0 14px 34px -12px color-mix(in srgb, var(--leave-accent, var(--aqua-accent)) 30%, rgba(15, 23, 42, 0.12));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+  pointer-events: none;
 }
 
-.hairline {
-  display: block;
-  width: 32px;
-  height: 1px;
-  margin-top: 12px;
-  background: linear-gradient(90deg, transparent, var(--aqua-accent), transparent);
-  animation: aqua-draw 1200ms var(--ease-expo) 200ms both;
-}
-
-.stage-status {
-  max-width: 30em;
-  margin-top: 12px;
-  font-size: 14px;
-  line-height: 1.7;
-  letter-spacing: 0.06em;
-  color: var(--ink-body);
-}
-
-/* --------------------------------------------------------------------------
-   按钮
-   -------------------------------------------------------------------------- */
-
-.btn-primary,
-.btn-ghost {
+.leave-bubble__speaker {
   display: inline-flex;
   align-items: center;
-  height: 44px;
-  border-radius: 999px;
-  font-size: 14px;
-  outline: none;
-  transition:
-    transform 700ms var(--ease-expo),
-    box-shadow 700ms var(--ease-expo),
-    background-color 700ms var(--ease-expo);
-}
-
-.btn-primary {
-  gap: 12px;
-  padding: 0 24px 0 28px;
-  background: #1e293b;
-  color: #fff;
-  letter-spacing: 0.14em;
-  box-shadow: 0 10px 26px -12px rgba(30, 41, 59, 0.5);
-}
-
-/* 悬停：上浮 2px，深色投影收敛，外圈晕开一层极淡的角色主题色 */
-.btn-primary:hover {
-  transform: translateY(-2px);
-  background: #243246;
-  box-shadow:
-    0 14px 28px -14px rgba(30, 41, 59, 0.5),
-    0 12px 44px -10px color-mix(in srgb, var(--aqua-accent) 50%, transparent);
-}
-
-.btn-primary:focus-visible {
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--aqua-accent) 35%, transparent);
-}
-
-.btn-primary__arrow {
-  transition: transform 700ms var(--ease-expo);
-}
-
-.btn-primary:hover .btn-primary__arrow {
-  transform: translateX(4px);
-}
-
-.btn-ghost {
-  padding: 0 28px;
-  background: rgba(255, 255, 255, 0.9);
-  color: var(--ink-strong);
-  letter-spacing: 0.12em;
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.05),
-    0 10px 28px -12px rgba(15, 23, 42, 0.18);
-}
-
-.btn-ghost:hover {
-  transform: translateY(-2px);
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.06),
-    0 18px 38px -14px rgba(15, 23, 42, 0.26);
-}
-
-.btn-ghost:focus-visible {
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--aqua-accent) 30%, transparent);
-}
-
-.btn-primary:active,
-.btn-ghost:active {
-  transform: none;
-  transition-duration: 150ms;
-}
-
-.btn-primary:disabled,
-.btn-ghost:disabled {
-  cursor: progress;
-  opacity: 0.7;
-}
-
-/* 顶栏文字链接：下划线从中间向两边展开 */
-.text-action {
-  position: relative;
-  padding: 4px 0;
-  font-size: 13px;
-  letter-spacing: 0.16em;
-  color: var(--ink-body);
-  outline: none;
-  transition: color 500ms ease;
-}
-
-.text-action::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -2px;
-  height: 1px;
-  background: currentColor;
-  opacity: 0.6;
-  transform: scaleX(0);
-  transition: transform 700ms var(--ease-expo);
-}
-
-.text-action:hover,
-.text-action:focus-visible {
-  color: var(--ink-strong);
-}
-
-.text-action:hover::after,
-.text-action:focus-visible::after {
-  transform: scaleX(1);
-}
-
-.text-action:disabled {
-  cursor: progress;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 11px;
+  letter-spacing: 0.18em;
   color: var(--ink-faint);
+}
+
+.leave-bubble__speaker::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--leave-accent, var(--aqua-accent));
+  opacity: 0.75;
+}
+
+.leave-bubble__text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.62;
+  letter-spacing: 0.04em;
+  color: var(--ink-body);
+}
+
+@keyframes aqua-bubble-in {
+  from {
+    opacity: 0;
+    filter: blur(5px);
+    transform: translate3d(-6px, 8px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes aqua-bubble-out {
+  from {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate3d(4px, -5px, 0) scale(0.985);
+  }
+}
+
+@media (max-width: 980px) {
+  .leave-bubble {
+    left: 50%;
+    top: -10px;
+    max-width: min(260px, 72vw);
+    border-radius: 16px;
+    transform-origin: center bottom;
+    translate: -50% -100%;
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -516,7 +746,7 @@ p {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: #fff;
+  background: transparent;
   opacity: 1;
   transition: opacity 380ms var(--ease-soft);
 }
@@ -559,7 +789,7 @@ p {
 
 .splash.is-shown .splash__poster {
   opacity: 1;
-  filter: blur(0);
+  filter: none;
   transform: none;
 }
 
@@ -599,9 +829,16 @@ p {
    主工作台
    -------------------------------------------------------------------------- */
 
+/* 三列骨架：伙伴栏 / 舞台 / 署名各占一列，舞台永远居中在画布中央。
+   窗口变宽时三者一起被收进 --canvas-max 画布，相对关系不会脱钩。 */
 .launcher {
   position: absolute;
   inset: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  padding-inline: max(0px, calc((100% - var(--canvas-max)) / 2));
   overflow: hidden;
 }
 
@@ -616,6 +853,11 @@ p {
     transform 1400ms var(--ease-expo) var(--d, 0ms);
 }
 
+.launcher:not(.is-revealed) .reveal {
+  transition-duration: 220ms;
+  transition-delay: 0ms;
+}
+
 .launcher.is-revealed .reveal {
   opacity: 1;
   filter: none;
@@ -625,6 +867,8 @@ p {
 .launcher__atmo {
   position: absolute;
   inset: 0;
+  z-index: 0;
+  pointer-events: none;
   opacity: 0;
   transition: opacity 1600ms var(--ease-soft);
 }
@@ -636,7 +880,7 @@ p {
 .launcher__header {
   position: absolute;
   inset: 0 0 auto 0;
-  z-index: 10;
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -669,16 +913,21 @@ p {
 }
 
 .launcher__stage {
-  position: absolute;
-  inset: 0;
+  grid-column: 2;
+  grid-row: 1;
+  position: relative;
+  inset: auto;
+  z-index: 10;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 7vh 0 5vh;
+  padding: clamp(56px, 8vh, 96px) 0 clamp(28px, 5vh, 64px);
 }
 
 .launcher__center {
+  position: relative;
+  z-index: 10;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -696,11 +945,13 @@ p {
 
 .launcher__caption {
   position: relative;
+  z-index: 10;
   display: flex;
   flex-direction: column;
   align-items: center;
   margin-top: 18px;
   text-align: center;
+  pointer-events: auto;
 }
 
 .launcher__caption-inner {
@@ -710,127 +961,21 @@ p {
 }
 
 .launcher__cta {
-  margin-top: 26px;
-}
-
-/* 角色列表：电影片尾字幕式 */
-.roster {
-  position: absolute;
-  left: 48px;
-  bottom: 40px;
+  position: relative;
   z-index: 10;
-}
-
-.roster__head {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin-bottom: 20px;
-  font-size: 11px;
-  letter-spacing: 0.28em;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-faint);
-}
-
-.roster__list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 40vh;
-  margin: 0;
-  padding: 0 4px 0 0;
-  overflow-y: auto;
-  list-style: none;
-  scrollbar-width: none;
-}
-
-.roster__item {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  padding: 6px 8px 6px 0;
-  border-radius: 6px;
-  text-align: left;
-  outline: none;
-}
-
-.roster__item:focus-visible {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--aqua-accent) 30%, transparent);
-}
-
-.roster__line {
-  flex-shrink: 0;
-  width: 28px;
-  height: 1px;
-  margin-top: 10px;
-  background-color: #c3cdd9;
-  transform-origin: left;
-  transform: scaleX(0.35);
-  transition:
-    transform 700ms var(--ease-expo),
-    background-color 700ms ease;
-}
-
-.roster__item:hover .roster__line {
-  transform: scaleX(0.7);
-}
-
-.roster__item.is-active .roster__line {
-  transform: scaleX(1);
-  background-color: var(--aqua-accent);
-}
-
-.roster__text {
-  display: flex;
-  flex-direction: column;
-}
-
-.roster__label {
-  font-size: 14px;
-  letter-spacing: 0.08em;
-  color: var(--ink-soft);
-  transition: color 700ms ease;
-}
-
-.roster__item:hover .roster__label {
-  color: var(--ink-hover);
-}
-
-.roster__item.is-active .roster__label {
-  color: var(--ink-strong);
-}
-
-.roster__note {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows 700ms var(--ease-expo),
-    opacity 700ms var(--ease-expo);
-}
-
-.roster__item.is-active .roster__note {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-
-.roster__note > span {
-  overflow: hidden;
-}
-
-.roster__note > span > span {
-  display: block;
-  padding-top: 4px;
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  color: var(--ink-soft);
+  margin-top: 26px;
+  pointer-events: auto;
 }
 
 .credits {
-  position: absolute;
-  right: 48px;
-  bottom: 40px;
-  z-index: 10;
+  grid-column: 3;
+  grid-row: 1;
+  position: relative;
+  inset: auto;
+  z-index: 20;
+  align-self: end;
+  justify-self: end;
+  margin: 0 var(--gap-edge) var(--gap-edge) 0;
   text-align: right;
   font-size: 11px;
   line-height: 1.9;
@@ -839,7 +984,8 @@ p {
   pointer-events: none;
 }
 
-@media (max-width: 1100px) {
+/* 与 pixel.css 窄窗断点对齐：< 1180 时侧列只剩 ~280px，署名放不下，直接收起 */
+@media (max-width: 1180px) {
   .credits {
     display: none;
   }
@@ -859,22 +1005,14 @@ p {
     margin-top: 12px;
   }
 
-  .stage-title {
-    font-size: 26px;
-  }
-
-  .hairline,
-  .stage-status {
-    margin-top: 10px;
-  }
-
   .launcher__cta {
     margin-top: 20px;
   }
 
-  .roster,
-  .credits {
-    bottom: 28px;
+  /* 加 .launcher 前缀：pixel.css 后加载，同级选择器的 .roster margin 会盖掉这里 */
+  .launcher .roster,
+  .launcher .credits {
+    margin-bottom: 28px;
   }
 }
 
@@ -883,27 +1021,6 @@ p {
   position: fixed;
   z-index: 20;
   pointer-events: none;
-}
-
-.tap__ring {
-  position: absolute;
-  left: 0;
-  top: 0;
-  border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--aqua-accent) 50%, transparent);
-  animation: aqua-tap 1500ms var(--ease-expo) both;
-}
-
-.tap__ring--lg {
-  width: 200px;
-  height: 200px;
-}
-
-.tap__ring--sm {
-  width: 120px;
-  height: 120px;
-  border-color: color-mix(in srgb, var(--aqua-accent) 40%, transparent);
-  animation-delay: 140ms;
 }
 
 /* 提示条 */
@@ -1003,34 +1120,6 @@ p {
   }
 }
 
-@keyframes aqua-ripple {
-  0% {
-    transform: translate(-50%, -50%) scale(0.14);
-    opacity: 0;
-  }
-  14% {
-    opacity: var(--o, 0.5);
-  }
-  100% {
-    transform: translate(-50%, -50%) scale(1);
-    opacity: 0;
-  }
-}
-
-@keyframes aqua-tap {
-  0% {
-    transform: translate(-50%, -50%) scale(0.08);
-    opacity: 0;
-  }
-  12% {
-    opacity: 0.6;
-  }
-  100% {
-    transform: translate(-50%, -50%) scale(1);
-    opacity: 0;
-  }
-}
-
 @keyframes aqua-breathe {
   0%,
   100% {
@@ -1103,18 +1192,29 @@ p {
 
 .aqua-reduce .letter,
 .aqua-reduce .soft-in,
-.aqua-reduce .hairline,
-.aqua-reduce .horizon--draw,
 .aqua-reduce .atmo__halo::before,
 .aqua-reduce .atmo__drift-a,
 .aqua-reduce .atmo__drift-b,
 .aqua-reduce .float,
 .aqua-reduce .drop-placeholder svg,
-.aqua-reduce .state-dot {
+.aqua-reduce .state-dot,
+.aqua-reduce .leave-bubble,
+.aqua-reduce .portrait__poke-symbol {
   animation: none !important;
 }
 
-.aqua-reduce .ring,
-.aqua-reduce .tap {
+.aqua-reduce .portrait__layer.is-reluctant,
+.aqua-reduce .portrait__layer.is-leave {
+  transform: none;
+  filter: none;
+}
+
+.aqua-reduce .portrait-img--pose {
+  transition-duration: 120ms !important;
+}
+
+.aqua-reduce .tap,
+.aqua-reduce .entry-sweep__beam,
+.aqua-reduce .entry-sweep__stars {
   display: none;
 }

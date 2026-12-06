@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { BootstrapPayload } from '../types/character';
 import { PortraitFrame } from './PortraitFrame';
-import { Atmosphere, Film, Horizon, Ripples } from './StageEffects';
+import { PixelPlatform } from './PixelUI';
+import { Atmosphere, Film } from './StageEffects';
 
 interface SplashStageProps {
   bootstrap: BootstrapPayload;
@@ -22,7 +23,18 @@ const SKIP_OUT = 480;
 const GENTLE_GREETING = '又见面了。';
 
 export function SplashStage({ bootstrap, fadeIn, onReveal, onFinish }: SplashStageProps) {
-  const { activeCharacter, activeCharacterQualifiedId, portraitUrl, welcomeMessage, allowSkip } = bootstrap;
+  const {
+    activeCharacter,
+    activeCharacterQualifiedId,
+    renderMode,
+    portraitUrl,
+    portraitEnterUrl,
+    enterVideoUrl,
+    leaveVideoUrl,
+    pixelHybridBlinkUrl,
+    welcomeMessage,
+    allowSkip,
+  } = bootstrap;
 
   const [shown, setShown] = useState(false);
   const [covered, setCovered] = useState(!fadeIn);
@@ -100,14 +112,27 @@ export function SplashStage({ bootstrap, fadeIn, onReveal, onFinish }: SplashSta
       role="presentation"
     >
       <div className="splash__atmo">
-        <Atmosphere />
+        <Atmosphere stageTheme={activeCharacter.stageTheme} />
       </div>
       <Film />
 
       <main className="splash__poster">
-        <PortraitFrame src={portraitUrl} alt={activeCharacter.displayName} layerKey={activeCharacterQualifiedId}>
-          <Horizon draw />
-          <Ripples loop={false} burstKey="intro" />
+        <PortraitFrame
+          src={portraitUrl}
+          enterSrc={portraitEnterUrl ?? null}
+          enterVideoSrc={enterVideoUrl ?? null}
+          leaveVideoSrc={leaveVideoUrl ?? null}
+          renderMode={renderMode === 'live2d' ? 'static' : renderMode}
+          live2dModelSrc={null}
+          cubismCoreSrc={null}
+          pixelHybrid={activeCharacter.pixelHybrid}
+          blinkLayerSrc={pixelHybridBlinkUrl ?? null}
+          contactShadow={Boolean(activeCharacter.stageTheme?.contactShadow)}
+          playEnterOnMount
+          alt={activeCharacter.displayName}
+          layerKey={activeCharacterQualifiedId}
+        >
+          <PixelPlatform />
         </PortraitFrame>
 
         <h1 className="splash__name" aria-label={activeCharacter.name}>

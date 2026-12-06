@@ -45,11 +45,28 @@ config/*.local.json
 /tmp/
 *.log
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.tmp
+*.bak
+
+# --- Raw Reference Originals (Defense-in-Depth) ---
+originals/
 
 # --- Scoped QA Media (docs/ public demo media stays trackable) ---
 qa/**/*.mp4
 qa/**/*.webm
 **/qa/**/*.mp4
 **/qa/**/*.webm
+
+# --- IDE, Editor & OS Junk ---
+.idea/
+.vscode/
 .DS_Store
 Thumbs.db
+desktop.ini
+Desktop.ini
+*.swp
+*.swo
+*~

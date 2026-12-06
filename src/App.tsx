@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MainLauncher } from './components/MainLauncher';
 import { SplashStage } from './components/SplashStage';
+import {
+  StageBackdropLayer,
+  resolveStageBackdropKey,
+  type StageBackdropKey,
+} from './components/StageBackdropLayer';
 import { usePointerParallax } from './components/StageEffects';
 import { StageViewport } from './components/StageViewport';
 import { applyCharacterTheme, loadBootstrap, switchCharacter } from './engine/configLoader';
+import { preloadAllCharacterPortraits } from './engine/portraitPreloader';
 import type { BootstrapPayload } from './types/character';
 
 export function App() {
@@ -17,6 +23,7 @@ export function App() {
 
   // 减弱动效只跟随本地设置 ui.reducedMotion（很多 Windows 机器关闭了系统动画，不以此为准）
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [reportedBackdropKey, setReportedBackdropKey] = useState<StageBackdropKey | null>(null);
 
   const appRef = useRef<HTMLDivElement>(null);
   usePointerParallax(appRef, !reduceMotion);
@@ -27,6 +34,7 @@ export function App() {
       .then((payload) => {
         if (!mounted) return;
         applyCharacterTheme(payload.activeCharacter.theme);
+        void preloadAllCharacterPortraits(payload);
         setBootstrap(payload);
       })
       .catch((err: unknown) => {
@@ -50,6 +58,8 @@ export function App() {
 
   const applyBootstrap = useCallback((next: BootstrapPayload) => {
     applyCharacterTheme(next.activeCharacter.theme);
+    void preloadAllCharacterPortraits(next);
+    setReportedBackdropKey(resolveStageBackdropKey(next.activeCharacter.stageTheme));
     setBootstrap(next);
   }, []);
 
@@ -65,13 +75,28 @@ export function App() {
   );
 
   const handleReplaySplash = useCallback(() => {
+    setReportedBackdropKey(bootstrap ? resolveStageBackdropKey(bootstrap.activeCharacter.stageTheme) : null);
     setRevealed(false);
     setIntroActive(true);
     setIntroRun((n) => n + 1);
-  }, []);
+  }, [bootstrap]);
 
   const handleReveal = useCallback(() => setRevealed(true), []);
   const handleFinish = useCallback(() => setIntroActive(false), []);
+
+  const activeBackdropKey: StageBackdropKey = bootstrap
+    ? (reportedBackdropKey ?? resolveStageBackdropKey(bootstrap.activeCharacter.stageTheme))
+    : 'default';
+  const themeClass =
+    activeBackdropKey === 'moonlit-lake'
+      ? ' aqua-theme--moonlit-lake'
+      : activeBackdropKey === 'warm-reading'
+        ? ' aqua-theme--warm-reading'
+        : activeBackdropKey === 'twilight-gothic'
+          ? ' aqua-theme--twilight-gothic'
+          : activeBackdropKey === 'sea-salt-kitchen'
+            ? ' aqua-theme--sea-salt-kitchen'
+            : '';
 
   let content;
   if (error) {
@@ -91,6 +116,7 @@ export function App() {
   } else {
     content = (
       <>
+        <StageBackdropLayer backdropKey={activeBackdropKey} replaySeq={introRun} />
         {introActive && (
           <SplashStage
             key={`splash-${introRun}`}
@@ -106,6 +132,7 @@ export function App() {
           onReplaySplash={handleReplaySplash}
           onSelectCharacter={handleSelectCharacter}
           onBootstrapChange={applyBootstrap}
+          onBackdropKeyChange={setReportedBackdropKey}
         />
       </>
     );
@@ -113,7 +140,7 @@ export function App() {
 
   return (
     <StageViewport>
-      <div ref={appRef} className={`aqua-app${reduceMotion ? ' aqua-reduce' : ''}`}>
+      <div ref={appRef} className={`aqua-app${reduceMotion ? ' aqua-reduce' : ''}${themeClass}`}>
         {content}
       </div>
     </StageViewport>

@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 export type CharacterZone = 'public' | 'private' | 'local';
+export type CharacterRenderMode = 'static' | 'video' | 'live2d';
 
 export const RESERVED_FALLBACK_ID = 'aqua-demo';
 export const RESERVED_FALLBACK_QUALIFIED_ID = 'public:aqua-demo';
@@ -17,6 +18,44 @@ export interface CharacterTheme {
   textSecondary: string;
 }
 
+export type CharacterExpressionStep = string | { name: string; holdMs?: number };
+
+export interface CharacterReactions {
+  onLeave?: string | string[];
+  from?: Record<string, string>;
+  /** Live2D 切入 / 切出表情序列（名称对应 model3.json 的 Expressions[].Name） */
+  expressions?: {
+    enter?: CharacterExpressionStep[];
+    leave?: CharacterExpressionStep[];
+  };
+}
+
+export interface CharacterStageTheme {
+  glowPrimary?: string;
+  glowSecondary?: string;
+  pattern?: string;
+  auroraCorners?: boolean;
+  revealOrigin?: string;
+  starfield?: string;
+  entrySweep?: string;
+  /** 切换到该角色时的像素过场特效预设（pixel-wipe / bubbles / code-rain / starlight / petals / moonlight-ripple / terracotta-petals / x-crimson-slash / caught-bubbles / none） */
+  switchFx?: string;
+  /** 舞台背景预设（如 moonlit-lake / warm-reading / twilight-gothic / sea-salt-kitchen / none） */
+  backdrop?: string;
+  accentColor?: string;
+  contactShadow?: boolean;
+}
+
+export interface CharacterPixelHybrid {
+  enabled: boolean;
+  gridSize?: number;
+  pixelSnap?: boolean;
+  sparkleOverlay?: boolean;
+  ambientFx?: 'star-twinkle' | 'moon-dew' | 'autumn-petals' | 'gothic-diamonds' | 'whale-bubbles';
+  blinkLayer?: string | null;
+  motionStyle?: 'lively' | 'restrained' | 'literary' | 'tsundere' | 'foodie';
+}
+
 export interface CharacterManifest {
   schemaVersion?: string;
   id: string;
@@ -25,12 +64,22 @@ export interface CharacterManifest {
   badge: string;
   statusText: string;
   roleTitle: string;
+  welcomeMessage?: string;
   description?: string;
   edition?: CharacterZone;
   tags?: string[];
+  renderMode?: CharacterRenderMode;
+  live2dModel?: string | null;
   theme: CharacterTheme;
+  stageTheme?: CharacterStageTheme;
+  pixelHybrid?: CharacterPixelHybrid;
   assets: {
-    portrait: string;
+    portrait?: string | null;
+    portraitEnter?: string | null;
+    portraitLeave?: string | null;
+    enterVideo?: string | null;
+    leaveVideo?: string | null;
+    live2dModel?: string | null;
     fallbackPortrait?: string;
     thumbnail?: string | null;
     introVideo?: string | null;
@@ -39,6 +88,9 @@ export interface CharacterManifest {
       voiceGreeting?: string | null;
     };
   };
+  enterVideo?: string | null;
+  leaveVideo?: string | null;
+  reactions?: CharacterReactions;
   references?: {
     turnaround: string;
     formalPortrait: string;
@@ -86,6 +138,7 @@ export interface ProtocolCharacterEntry {
 export interface ProtocolSecurityContext {
   projectRoot: string;
   assetsRoot: string;
+  privateRoot?: string;
   localRoot?: string;
   publicOnly: boolean;
   characterRegistryByQualifiedId?: Map<string, ProtocolCharacterEntry>;
@@ -97,7 +150,17 @@ export type SafePathResult =
   | { ok: true; filePath: string }
   | { ok: false; status: number; reason: string };
 
-export const ALLOWED_ASSET_EXTENSIONS = new Set([
+export const LIVE2D_JSON_SUFFIXES = [
+  '.model3.json',
+  '.physics3.json',
+  '.pose3.json',
+  '.cdi3.json',
+  '.exp3.json',
+  '.motion3.json',
+  '.userdata3.json',
+] as const;
+
+export const ALLOWED_ASSET_EXTENSIONS = new Set<string>([
   '.png',
   '.jpg',
   '.jpeg',
@@ -109,7 +172,21 @@ export const ALLOWED_ASSET_EXTENSIONS = new Set([
   '.mp3',
   '.wav',
   '.ogg',
+  '.moc3',
+  ...LIVE2D_JSON_SUFFIXES,
 ]);
+
+const ALLOWED_VENDOR_RUNTIME_EXTENSIONS = new Set<string>(['.js', '.wasm']);
+
+function getEffectiveAssetExtension(filePath: string): string {
+  const lower = path.basename(filePath).toLowerCase();
+  for (const suffix of LIVE2D_JSON_SUFFIXES) {
+    if (lower.endsWith(suffix)) {
+      return suffix;
+    }
+  }
+  return path.extname(lower);
+}
 
 /**
  * M3 V1 LOCAL policy: only allow verified raster image formats (forbids SVG, audio, video).
@@ -266,8 +343,8 @@ export function resolveSafeRealFile(
     return { ok: false, ...classifyFsError(err) };
   }
 
-  const realExt = path.extname(realTarget).toLowerCase();
-  const lexicalExt = path.extname(lexicalCandidate).toLowerCase();
+  const realExt = getEffectiveAssetExtension(realTarget);
+  const lexicalExt = getEffectiveAssetExtension(lexicalCandidate);
   if (!allowedExtensions.has(realExt) || !allowedExtensions.has(lexicalExt)) {
     return { ok: false, status: 403, reason: 'Forbidden non-asset file type' };
   }
@@ -457,6 +534,18 @@ export function resolveAquaAssetRequest(
     return resolved;
   }
 
+  if (rawHost === 'vendor') {
+    if (ctx.publicOnly) {
+      return { ok: false, status: 403, reason: 'Vendor runtime forbidden in PUBLIC mode' };
+    }
+    const relVendorPath = decodedPath.replace(/^\/+/, '').replace(/\\/g, '/');
+    if (relVendorPath !== 'live2d/live2dcubismcore.min.js' && relVendorPath !== 'live2d/live2dcubismcore.wasm') {
+      return { ok: false, status: 403, reason: 'Forbidden vendor asset path' };
+    }
+    const vendorRoot = path.join(ctx.privateRoot ?? path.join(ctx.projectRoot, 'private'), 'vendor');
+    return resolveSafeRealFile(vendorRoot, relVendorPath, ALLOWED_VENDOR_RUNTIME_EXTENSIONS);
+  }
+
   return { ok: false, status: 403, reason: 'Forbidden host' };
 }
 
@@ -498,16 +587,189 @@ export function validateCharacterManifest(
     }
   }
 
+  const rawRenderMode = obj.renderMode;
+  if (
+    rawRenderMode !== undefined &&
+    rawRenderMode !== null &&
+    rawRenderMode !== 'static' &&
+    rawRenderMode !== 'video' &&
+    rawRenderMode !== 'live2d'
+  ) {
+    errors.push(`${sourceLabel}: 'renderMode' must be 'static', 'video', or 'live2d'`);
+  }
+
+  const rawTopLive2d = obj.live2dModel;
+  if (rawTopLive2d !== undefined && rawTopLive2d !== null && !isSafeRelativeManifestPath(rawTopLive2d)) {
+    errors.push(`${sourceLabel}: unsafe relative path in 'live2dModel'`);
+  }
+
   if (!obj.assets || typeof obj.assets !== 'object' || Array.isArray(obj.assets)) {
     errors.push(`${sourceLabel}: missing required object 'assets'`);
   } else {
     const assets = obj.assets as Record<string, unknown>;
-    if (!isSafeRelativeManifestPath(assets.portrait)) {
+    const hasLive2dModel =
+      rawRenderMode === 'live2d' &&
+      (isSafeRelativeManifestPath(rawTopLive2d) || isSafeRelativeManifestPath(assets.live2dModel));
+
+    if (!hasLive2dModel && !isSafeRelativeManifestPath(assets.portrait)) {
       errors.push(`${sourceLabel}: missing or unsafe 'assets.portrait'`);
+    } else if (
+      assets.portrait !== undefined &&
+      assets.portrait !== null &&
+      !isSafeRelativeManifestPath(assets.portrait)
+    ) {
+      errors.push(`${sourceLabel}: unsafe relative path in 'assets.portrait'`);
     }
-    for (const optKey of ['fallbackPortrait', 'thumbnail', 'introVideo'] as const) {
+
+    for (const optKey of [
+      'portraitEnter',
+      'portraitLeave',
+      'enterVideo',
+      'leaveVideo',
+      'live2dModel',
+      'fallbackPortrait',
+      'thumbnail',
+      'introVideo',
+    ] as const) {
       if (assets[optKey] !== undefined && assets[optKey] !== null && !isSafeRelativeManifestPath(assets[optKey])) {
         errors.push(`${sourceLabel}: unsafe relative path in 'assets.${optKey}'`);
+      }
+    }
+  }
+
+  for (const topVideoKey of ['enterVideo', 'leaveVideo'] as const) {
+    if (obj[topVideoKey] !== undefined && obj[topVideoKey] !== null && !isSafeRelativeManifestPath(obj[topVideoKey])) {
+      errors.push(`${sourceLabel}: unsafe relative path in '${topVideoKey}'`);
+    }
+  }
+
+  if (obj.welcomeMessage !== undefined && typeof obj.welcomeMessage !== 'string') {
+    errors.push(`${sourceLabel}: 'welcomeMessage' must be a string when provided`);
+  }
+
+  if (obj.stageTheme !== undefined && obj.stageTheme !== null) {
+    if (typeof obj.stageTheme !== 'object' || Array.isArray(obj.stageTheme)) {
+      errors.push(`${sourceLabel}: 'stageTheme' must be an object when provided`);
+    } else {
+      const st = obj.stageTheme as Record<string, unknown>;
+      for (const stKey of ['glowPrimary', 'glowSecondary', 'pattern', 'revealOrigin', 'starfield', 'entrySweep', 'switchFx', 'backdrop', 'accentColor'] as const) {
+        if (st[stKey] !== undefined && st[stKey] !== null && typeof st[stKey] !== 'string') {
+          errors.push(`${sourceLabel}: 'stageTheme.${stKey}' must be a string when provided`);
+        }
+      }
+      for (const boolKey of ['auroraCorners', 'contactShadow'] as const) {
+        if (st[boolKey] !== undefined && st[boolKey] !== null && typeof st[boolKey] !== 'boolean') {
+          errors.push(`${sourceLabel}: 'stageTheme.${boolKey}' must be a boolean when provided`);
+        }
+      }
+    }
+  }
+
+  if (obj.pixelHybrid !== undefined && obj.pixelHybrid !== null) {
+    if (typeof obj.pixelHybrid !== 'object' || Array.isArray(obj.pixelHybrid)) {
+      errors.push(`${sourceLabel}: 'pixelHybrid' must be an object when provided`);
+    } else {
+      const ph = obj.pixelHybrid as Record<string, unknown>;
+      if (typeof ph.enabled !== 'boolean') {
+        errors.push(`${sourceLabel}: 'pixelHybrid.enabled' must be a boolean`);
+      }
+      if (
+        ph.gridSize !== undefined &&
+        (typeof ph.gridSize !== 'number' || !Number.isFinite(ph.gridSize) || ph.gridSize <= 0)
+      ) {
+        errors.push(`${sourceLabel}: 'pixelHybrid.gridSize' must be a positive number`);
+      }
+      if (ph.pixelSnap !== undefined && typeof ph.pixelSnap !== 'boolean') {
+        errors.push(`${sourceLabel}: 'pixelHybrid.pixelSnap' must be a boolean`);
+      }
+      if (ph.sparkleOverlay !== undefined && typeof ph.sparkleOverlay !== 'boolean') {
+        errors.push(`${sourceLabel}: 'pixelHybrid.sparkleOverlay' must be a boolean`);
+      }
+      if (ph.blinkLayer !== undefined && ph.blinkLayer !== null) {
+        if (typeof ph.blinkLayer !== 'string') {
+          errors.push(`${sourceLabel}: 'pixelHybrid.blinkLayer' must be a string or null`);
+        } else if (ph.blinkLayer.trim().length > 0 && !isSafeRelativeManifestPath(ph.blinkLayer)) {
+          errors.push(`${sourceLabel}: unsafe relative path in 'pixelHybrid.blinkLayer'`);
+        }
+      }
+      if (
+        ph.motionStyle !== undefined &&
+        ph.motionStyle !== null &&
+        ph.motionStyle !== 'lively' &&
+        ph.motionStyle !== 'restrained' &&
+        ph.motionStyle !== 'literary' &&
+        ph.motionStyle !== 'tsundere' &&
+        ph.motionStyle !== 'foodie'
+      ) {
+        errors.push(`${sourceLabel}: 'pixelHybrid.motionStyle' must be 'lively', 'restrained', 'literary', 'tsundere', or 'foodie'`);
+      }
+      if (
+        ph.ambientFx !== undefined &&
+        ph.ambientFx !== null &&
+        ph.ambientFx !== 'star-twinkle' &&
+        ph.ambientFx !== 'moon-dew' &&
+        ph.ambientFx !== 'autumn-petals' &&
+        ph.ambientFx !== 'gothic-diamonds' &&
+        ph.ambientFx !== 'whale-bubbles'
+      ) {
+        errors.push(`${sourceLabel}: 'pixelHybrid.ambientFx' must be 'star-twinkle', 'moon-dew', 'autumn-petals', 'gothic-diamonds', or 'whale-bubbles'`);
+      }
+    }
+  }
+
+  if (obj.reactions !== undefined && obj.reactions !== null) {
+    if (typeof obj.reactions !== 'object' || Array.isArray(obj.reactions)) {
+      errors.push(`${sourceLabel}: 'reactions' must be an object when provided`);
+    } else {
+      const reac = obj.reactions as Record<string, unknown>;
+      if (reac.onLeave !== undefined && reac.onLeave !== null) {
+        const validLeave =
+          typeof reac.onLeave === 'string' ||
+          (Array.isArray(reac.onLeave) && reac.onLeave.every((item) => typeof item === 'string'));
+        if (!validLeave) {
+          errors.push(`${sourceLabel}: 'reactions.onLeave' must be a string or string array`);
+        }
+      }
+      if (reac.from !== undefined && reac.from !== null) {
+        if (typeof reac.from !== 'object' || Array.isArray(reac.from)) {
+          errors.push(`${sourceLabel}: 'reactions.from' must be a string map`);
+        } else {
+          for (const [fk, fv] of Object.entries(reac.from as Record<string, unknown>)) {
+            if (typeof fv !== 'string') {
+              errors.push(`${sourceLabel}: 'reactions.from.${fk}' must be a string`);
+            }
+          }
+        }
+      }
+      if (reac.expressions !== undefined && reac.expressions !== null) {
+        if (typeof reac.expressions !== 'object' || Array.isArray(reac.expressions)) {
+          errors.push(`${sourceLabel}: 'reactions.expressions' must be an object`);
+        } else {
+          for (const [phase, steps] of Object.entries(reac.expressions as Record<string, unknown>)) {
+            if (phase !== 'enter' && phase !== 'leave') {
+              errors.push(`${sourceLabel}: 'reactions.expressions.${phase}' is not supported (use 'enter' or 'leave')`);
+              continue;
+            }
+            const validSteps =
+              Array.isArray(steps) &&
+              steps.every(
+                (step) =>
+                  (typeof step === 'string' && step.trim().length > 0) ||
+                  (!!step &&
+                    typeof step === 'object' &&
+                    !Array.isArray(step) &&
+                    typeof (step as Record<string, unknown>).name === 'string' &&
+                    ((step as Record<string, unknown>).holdMs === undefined ||
+                      (typeof (step as Record<string, unknown>).holdMs === 'number' &&
+                        ((step as Record<string, unknown>).holdMs as number) >= 0))),
+              );
+            if (!validSteps) {
+              errors.push(
+                `${sourceLabel}: 'reactions.expressions.${phase}' must be an array of names or { name, holdMs } objects`,
+              );
+            }
+          }
+        }
       }
     }
   }
@@ -602,7 +864,8 @@ export function scanCharactersDirSafe(
         });
         continue;
       }
-      rawJson = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+      // Windows PowerShell 5 的 UTF-8 输出会带 BOM（U+FEFF），JSON.parse 不接受，需先去掉
+      rawJson = JSON.parse(fs.readFileSync(manifestPath, 'utf-8').replace(/^\uFEFF/, ''));
     } catch (err) {
       diagnostics.push({
         zone,

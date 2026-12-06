@@ -2,7 +2,7 @@
   "appName": "Project AQUA",
   "version": "0.2.0",
   "activeCharacterId": "aqua-demo",
-  "defaultWelcomeMessage": "System initialized. Ready.",
+  "defaultWelcomeMessage": "又见面了。",
   "splash": {
     "allowSkip": true,
     "autoEnterMainAfterSplash": false

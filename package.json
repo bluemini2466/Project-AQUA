@@ -23,7 +23,10 @@
     "start": "electron ."
   },
   "dependencies": {
+    "@vp-tw/cjk-web-fonts-fusion-pixel-font": "^0.0.1",
     "gsap": "^3.12.7",
+    "pixi-live2d-display": "^0.4.0",
+    "pixi.js": "^6.5.10",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

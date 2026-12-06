@@ -12,17 +12,33 @@
   --aqua-surface: rgba(13, 24, 54, 0.56);
   --aqua-surface-elevated: rgba(20, 34, 74, 0.72);
 
-  /* —— v0.3「水面」界面令牌 —— */
-  --aqua-font-sans: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', 'Hiragino Sans GB',
-    system-ui, sans-serif;
-  --paper: #fafcff;
-  --ink-strong: #1e293b; /* 标题 */
-  --ink-body: #64748b; /* 副文本 */
-  --ink-soft: #7a889c; /* 次要小字 */
-  --ink-faint: #9aa7b8; /* 署名等最弱一级 */
-  --ink-hover: #475569;
-  --water-ice: rgba(125, 211, 252, 0.16);
-  --water-cyan: rgba(165, 243, 252, 0.11);
+  /* —— v0.4「暖光像素」界面令牌：奶油纸底 + 可可棕描边，一切边缘都是方块 —— */
+  --aqua-font-pixel: 'Fusion Pixel 12px Proportional Simplified Chinese', 'Microsoft YaHei UI', 'PingFang SC',
+    monospace;
+  --aqua-font-sans: var(--aqua-font-pixel);
+  --paper: #fdf5e8;
+  --paper-tile: #f9eedc; /* 棋盘格暗格 */
+  --ink-strong: #4a3428; /* 标题：可可棕 */
+  --ink-body: #6e5646; /* 正文 */
+  --ink-soft: #937a66; /* 次要小字 */
+  --ink-faint: #b29c88; /* 署名等最弱一级 */
+  --ink-hover: #5a4234;
+  --pu: 2px; /* 界面像素单位（pixel unit；--px 已被鼠标视差占用）：所有描边 / 阶梯圆角 / 投影都是它的整数倍 */
+
+  /* —— 响应式尺度：小窗到大屏共用同一套比例，靠 clamp 连续、靠断点跳台阶 —— */
+  --canvas-max: 1920px; /* 内容画布上限：1080p 全屏照常贴边；2K / 带鱼屏才把多余留白交给背景，避免三块内容拉散 */
+  --gap-edge: clamp(20px, 3vw, 48px); /* 内容到画布左右边缘 */
+  --gap-block: clamp(24px, 4vh, 56px); /* 内容到画布上下边缘 */
+  --px-line: #5a4234;
+  --px-fill: #fffaf1;
+  --px-fill-soft: rgba(255, 250, 241, 0.86);
+  --px-drop: rgba(90, 66, 52, 0.2);
+  --warm-sun: #ffb36b;
+  --water-ice: rgba(255, 196, 140, 0.16);
+  --water-cyan: rgba(255, 226, 180, 0.11);
+  --stage-glow-primary: rgba(255, 196, 140, 0.22);
+  --stage-glow-secondary: rgba(255, 226, 180, 0.2);
+  --stage-pixel-grid-opacity: 0;
   --ease-expo: cubic-bezier(0.16, 1, 0.3, 1); /* 长尾缓出：丝滑的主要来源 */
   --ease-soft: cubic-bezier(0.22, 0.61, 0.36, 1); /* 透明度与模糊 */
   --portrait-fade: linear-gradient(
@@ -40,4 +56,16 @@
   syntax: '<color>';
   inherits: true;
   initial-value: #c4b5fd;
+}
+
+@property --stage-glow-primary {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(255, 196, 140, 0.22);
+}
+
+@property --stage-glow-secondary {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(255, 226, 180, 0.2);
 }

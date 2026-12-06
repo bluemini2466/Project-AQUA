@@ -404,6 +404,8 @@ function validateStagedCharacterPackage(
   };
 
   checkAssetRef(manifest.assets.portrait, 'assets.portrait', true);
+  checkAssetRef(manifest.assets.portraitEnter, 'assets.portraitEnter', false);
+  checkAssetRef(manifest.assets.portraitLeave, 'assets.portraitLeave', false);
   checkAssetRef(manifest.assets.fallbackPortrait, 'assets.fallbackPortrait', false);
   checkAssetRef(manifest.assets.thumbnail, 'assets.thumbnail', false);
   if (manifest.references) {
@@ -446,6 +448,7 @@ export function isValidLocalCharacterDir(
     if (checked.manifest.id !== expectedCharId) return false;
     if (expectedCharId.toLowerCase() === RESERVED_FALLBACK_ID) return false;
 
+    if (!checked.manifest.assets.portrait) return false;
     const portraitRel = checked.manifest.assets.portrait.replace(/\\/g, '/').replace(/^\/+/, '');
     const portraitExt = path.extname(portraitRel).toLowerCase();
     if (!ALLOWED_LOCAL_RASTER_EXTENSIONS.has(portraitExt)) return false;
@@ -941,7 +944,7 @@ export async function importCharacterFromZip(
             qualifiedId,
             name: manifest.name,
             displayName: manifest.displayName,
-            portraitRelPath: manifest.assets.portrait,
+            portraitRelPath: manifest.assets.portrait ?? '',
           },
         };
       }
@@ -1065,7 +1068,7 @@ export async function importCharacterFromZip(
               qualifiedId,
               name: manifest.name,
               displayName: manifest.displayName,
-              portraitRelPath: manifest.assets.portrait,
+              portraitRelPath: manifest.assets.portrait ?? '',
             },
             inspectedImages,
           };
@@ -1097,7 +1100,7 @@ export async function importCharacterFromZip(
           qualifiedId,
           name: manifest.name,
           displayName: manifest.displayName,
-          portraitRelPath: manifest.assets.portrait,
+          portraitRelPath: manifest.assets.portrait ?? '',
         },
         inspectedImages,
       };
